@@ -97,24 +97,28 @@ mod tests {
         lat.sites().map(|_| update(Su2::identity(), rng, 1.0)).collect()
     }
 
-    /// Gravity term from the unreduced sum over all four indices.
-    fn full_epsilon_sum<C: Chirality>(u: &ChiralField<C>, e: &QuatField, kappa: f64) -> f64 {
-        let mut full = 0.0;
-        for x in u.lattice().sites() {
-            for m in Dir::ALL {
-                for n in Dir::ALL {
-                    for p in Dir::ALL {
-                        for q in Dir::ALL {
-                            let eps = levi_civita([m, n, p, q]);
-                            if eps != 0.0 {
-                                let plaq = plaquette(u, x, p, q).imag();
-                                full += eps * C::area(e, x, m, n).dot(&plaq);
-                            }
+    /// Gravity term at site x from the unreduced sum over all four indices.
+    fn full_epsilon_at<C: Chirality>(u: &ChiralField<C>, e: &QuatField, x: Site) -> f64 {
+        let mut sum = 0.0;
+        for m in Dir::ALL {
+            for n in Dir::ALL {
+                for p in Dir::ALL {
+                    for q in Dir::ALL {
+                        let eps = levi_civita([m, n, p, q]);
+                        if eps != 0.0 {
+                            let plaq = plaquette(u, x, p, q).imag();
+                            sum += eps * C::area(e, x, m, n).dot(&plaq);
                         }
                     }
                 }
             }
         }
+        sum
+    }
+
+    /// Gravity term from the unreduced sum over all four indices.
+    fn full_epsilon_sum<C: Chirality>(u: &ChiralField<C>, e: &QuatField, kappa: f64) -> f64 {
+        let full: f64 = u.lattice().sites().map(|x| full_epsilon_at(u, e, x)).sum();
         C::GRAVITY_SIGN * kappa / 2.0 * full
     }
 
