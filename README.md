@@ -11,11 +11,22 @@ far.
 
 ## Build
 
-Requires a Rust toolchain (installed with rustup).
+Requires a Rust toolchain (for example from rustup) and a C compiler/linker
+(`cc`), which build scripts of some dependencies need.
 
 ```
 cargo build
 cargo test
+```
+
+Alternatively, `pixi.toml` defines an environment with Rust and a C compiler
+from conda-forge, for systems that lack them. It will also carry other
+non-Rust tools added later (for example CUDA). Prefix commands with
+`pixi run`:
+
+```
+pixi run cargo build
+pixi run cargo test
 ```
 
 ## Layout
