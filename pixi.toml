@@ -1,0 +1,12 @@
+[workspace]
+authors = ["Rantaharju Jarno <jarno.rantaharju@aalto.fi>"]
+channels = ['conda-forge']
+name = "quadratic_lattice_PGT"
+platforms = ['linux-64']
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
+rust = ">=1.100.0,<1.101"
+c-compiler = ">=2.0.0,<3"
