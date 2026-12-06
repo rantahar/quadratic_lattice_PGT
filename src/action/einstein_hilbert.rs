@@ -1,4 +1,4 @@
-//! Action terms: plaquettes and the epsilon-contracted gravity term.
+//! Einstein-Hilbert (Palatini) term S_kappa: the epsilon-contracted gravity term.
 //!
 //! The gravity term pairs each plane (m, n) with its complementary plane
 //! (p, q). Since both the area a_mn and vec(P_pq) are antisymmetric,
@@ -6,15 +6,17 @@
 //!   (s kappa/2) eps_mnpq a_mn . vec(P_pq)
 //!     = 2 s kappa sum_{m<n} eps_{mnpq} a_mn . vec(P_pq),  (p, q) = complement, p < q,
 //!
-//! where the area a, the plaquette field and the sign s (-1 for L, +1 for R)
-//! come from the chirality of the SU(2) field. Sums over sites run in
-//! parallel (rayon).
+//! where the chirality of the SU(2) field selects the area a
+//! ([`Area`], from the E field), the plaquette field (L or R) and the sign s
+//! ([`GravitySign`], -1 for L, +1 for R). Sums over sites run in parallel
+//! (rayon).
 
 use rayon::prelude::*;
 
-use crate::chiral::{ChiralField, Chirality};
+use crate::chiral::{ChiralField, Left, Right};
 use crate::lattice::{DIM, Dir, Site};
-use crate::link_variable::{QuatField, Su2, Su2Field};
+use crate::rotation::plaquette;
+use crate::vielbein::{Area, EField};
 
 const _: () = assert!(DIM == 4, "the gravity action is 4-dimensional");
 
@@ -29,15 +31,23 @@ pub const PLANES: [([Dir; 2], [Dir; 2], f64); 6] = [
     ([Dir(2), Dir(3)], [Dir(0), Dir(1)], 1.0),
 ];
 
-/// Plaquette U_pq(x) = U_p(x) U_q(x+p) U_p(x+q)† U_q(x)† of an SU(2) field.
-pub fn plaquette(u: &Su2Field, x: Site, p: Dir, q: Dir) -> Su2 {
-    let lat = u.lattice();
-    u[(x, p)] * u[(lat.up(x, p), q)] * u[(lat.up(x, q), p)].inverse() * u[(x, q)].inverse()
+/// The gravity term's chirality-dependent sign.
+pub trait GravitySign: Area {
+    /// Sign of this factor's part of S_grav: -1 for L, +1 for R.
+    const GRAVITY_SIGN: f64;
+}
+
+impl GravitySign for Left {
+    const GRAVITY_SIGN: f64 = -1.0;
+}
+
+impl GravitySign for Right {
+    const GRAVITY_SIGN: f64 = 1.0;
 }
 
 /// One chirality's gravity term at site x,
 /// 2 s kappa sum_{m<n} eps_{mnpq} a_mn(x) . vec(P_pq(x)).
-pub fn gravity_at<C: Chirality>(u: &ChiralField<C>, e: &QuatField, x: Site, kappa: f64) -> f64 {
+pub fn gravity_at<C: GravitySign>(u: &ChiralField<C>, e: &EField, x: Site, kappa: f64) -> f64 {
     let mut sum = 0.0;
     for (mn, pq, sign) in PLANES {
         let area = C::area(e, x, mn[0], mn[1]);
@@ -50,7 +60,7 @@ pub fn gravity_at<C: Chirality>(u: &ChiralField<C>, e: &QuatField, x: Site, kapp
 /// One chirality's part of the gravity action, summed over all sites:
 /// the L part for an [`LField`](crate::chiral::LField), the R part for an
 /// [`RField`](crate::chiral::RField).
-pub fn gravity<C: Chirality>(u: &ChiralField<C>, e: &QuatField, kappa: f64) -> f64 {
+pub fn gravity<C: GravitySign>(u: &ChiralField<C>, e: &EField, kappa: f64) -> f64 {
     u.lattice().par_sites().map(|x| gravity_at(u, e, x, kappa)).sum::<f64>()
 }
 
@@ -59,9 +69,8 @@ mod tests {
     use super::*;
     use crate::chiral::{LField, RField};
     use crate::lattice::Lattice;
-    use crate::link_variable::{LinkVariable, Quat, update};
+    use crate::link_variable::{LinkVariable, Quat, Su2, Su2Field, update};
     use approx::assert_relative_eq;
-    use nalgebra::Vector3;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
     use std::sync::Arc;
@@ -88,8 +97,8 @@ mod tests {
     }
 
     /// Random E field with Gaussian components.
-    fn random_e(lat: &Arc<Lattice>, rng: &mut StdRng) -> QuatField {
-        QuatField::from_fn(lat, |_, _| Quat::random_algebra(rng, 1.0))
+    fn random_e(lat: &Arc<Lattice>, rng: &mut StdRng) -> EField {
+        EField::from_fn(lat, |_, _| Quat::random_algebra(rng, 1.0))
     }
 
     /// Random SU(2) gauge transformation, one element per site.
@@ -98,7 +107,7 @@ mod tests {
     }
 
     /// Gravity term at site x from the unreduced sum over all four indices.
-    fn full_epsilon_at<C: Chirality>(u: &ChiralField<C>, e: &QuatField, x: Site) -> f64 {
+    fn full_epsilon_at<C: GravitySign>(u: &ChiralField<C>, e: &EField, x: Site) -> f64 {
         let mut sum = 0.0;
         for m in Dir::ALL {
             for n in Dir::ALL {
@@ -117,7 +126,7 @@ mod tests {
     }
 
     /// Gravity term from the unreduced sum over all four indices.
-    fn full_epsilon_sum<C: Chirality>(u: &ChiralField<C>, e: &QuatField, kappa: f64) -> f64 {
+    fn full_epsilon_sum<C: GravitySign>(u: &ChiralField<C>, e: &EField, kappa: f64) -> f64 {
         let full: f64 = u.lattice().sites().map(|x| full_epsilon_at(u, e, x)).sum();
         C::GRAVITY_SIGN * kappa / 2.0 * full
     }
@@ -127,19 +136,6 @@ mod tests {
         for (mn, pq, sign) in PLANES {
             assert_eq!(sign, levi_civita([mn[0], mn[1], pq[0], pq[1]]));
         }
-    }
-
-    #[test]
-    fn plaquette_of_single_link_excitation() {
-        let lat = Arc::new(Lattice::cubic(3));
-        let x0 = lat.index([1, 1, 1, 1]);
-        let q = Su2::from_scaled_axis(Vector3::new(0.2, -0.4, 0.3));
-        let mut l = Su2Field::filled(&lat, Su2::identity());
-        l[(x0, Dir(2))] = q;
-        assert_relative_eq!(plaquette(&l, x0, Dir(2), Dir(3)), q, epsilon = 1e-15);
-        assert_relative_eq!(plaquette(&l, x0, Dir(0), Dir(2)), q.inverse(), epsilon = 1e-15);
-        assert_relative_eq!(plaquette(&l, lat.down(x0, Dir(0)), Dir(0), Dir(2)), q, epsilon = 1e-15);
-        assert_relative_eq!(plaquette(&l, x0, Dir(0), Dir(1)), Su2::identity());
     }
 
     #[test]
@@ -180,7 +176,7 @@ mod tests {
         let r2 = RField::new(Su2Field::from_fn(&lat, |x, m| {
             h_r[x.0] * r[(x, m)] * h_r[lat.up(x, m).0].inverse()
         }));
-        let e2 = QuatField::from_fn(&lat, |x, m| {
+        let e2 = EField::from_fn(&lat, |x, m| {
             *h_l[x.0].quaternion() * e[(x, m)] * h_r[x.0].quaternion().conjugate()
         });
         assert_relative_eq!(gravity(&l2, &e2, 1.0), gravity(&l, &e, 1.0), epsilon = 1e-10);
