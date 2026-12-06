@@ -5,5 +5,6 @@ pub mod action;
 pub mod chiral;
 pub mod link_variable;
 pub mod metropolis;
+pub mod observables;
 pub mod rotation;
 pub mod vielbein;

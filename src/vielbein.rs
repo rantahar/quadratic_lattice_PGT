@@ -35,6 +35,11 @@ pub fn det(e: &EField, x: Site) -> f64 {
     frame(e, x).determinant()
 }
 
+/// Volume of the lattice, sum_x |det E_x|.
+pub fn volume(e: &EField) -> f64 {
+    e.lattice().sites().map(|x| det(e, x).abs()).sum()
+}
+
 /// Inverse frame F^mu_{x,a} at x as a matrix with entry (mu, a), so that
 /// sum_mu E_{x,mu,a} F^mu_{x,b} = delta_ab.
 ///
