@@ -1,0 +1,33 @@
+# Simulation parameters. `-n` and `-o` on the command line override `steps`
+# and `output`.
+
+size = [4, 4, 4, 4]       # lattice extents
+seed = 1
+algorithm = "hmc"         # "hmc" or "metropolis"
+steps = 100               # updates: HMC trajectories, or Metropolis steps
+                          # of one link in each of L, R and E
+print_every = 10          # updates between measurements
+output = "measurements.csv"
+
+[start]
+method = "unit"           # "unit", "random", "hot" (unit, then trajectories
+                          # always kept) or "cold" (random, then trajectories
+                          # from zero momenta: descent)
+eps = 0.5                 # width of the random configuration (random, cold)
+updates = 10              # trajectories without accept/reject (hot, cold)
+
+[metropolis_step]         # Metropolis step sizes per field
+l = 0.2
+r = 0.2
+e = 0.2
+
+[hmc]                     # trajectory length and number of leapfrog steps
+length = 0.01
+steps = 20
+
+[action]                  # couplings
+beta = 1.0
+kappa = 1.0
+gamma = 1.0
+lambda = 1.0
+

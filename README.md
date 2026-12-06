@@ -5,10 +5,6 @@ a quadratic term and a plaquette torsion term. Samples a Thermal distribution
 in 4 dimensions, i.e. a Euclidean hypercubic lattice geometry with local
 Metropolis updates.
 
-
-Status: early setup. Only the lattice geometry (`src/lattice.rs`) exists so
-far. 
-
 ## Build
 
 Requires a Rust toolchain (for example from rustup) and a C compiler/linker
@@ -93,13 +89,25 @@ S = sum_x [S_grav + S_vol + S_tors + S_plaq], with
 
     S_grav = (kappa/2) eps_mnpq [aR_mn.vec(PR_pq) - aL_mn.vec(PL_pq)]
     S_vol  = lambda det e
-    S_tors = mu sum_{m<n} |T_mn|^2
+    S_tors = gamma mu sum_{m<n} |T_mn|^2
     S_plaq = beta sum_{p<q} [2 - (PL_pq)_0 - (PR_pq)_0]
 
 S_grav is the Palatini form of Einstein-Hilbert, -kappa det(e) R in the
 continuum. Couplings: kappa = 1/(16 pi G), lambda = Lambda/(8 pi G), mu and
-beta. Any update that gives det e(x) <= 0 is rejected. The action terms are
-not final yet.
+beta. Any update that gives det e(x) <= 0 is rejected.
+
+## Results
+
+What should we expect? Every terms has a dependence on volume, and pushing
+volume to $0$ is strongly preferred. Entropy would actually prevent this,
+but the measure counters it and allows the volume to dissappear.
+
+This is a natural consequence of how the theory is set up. Finite temperature
+means we are looking for a thermal equalibrium, but we also allow the
+temperature itself to be a variable in the simulation. This is required for
+the symmetries to hold, but it makes the whole setup questionable.
+
+
 
 ## License
 

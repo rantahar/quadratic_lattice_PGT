@@ -1,9 +1,9 @@
-//! Metropolis updates of single links, using the full action.
+//! Metropolis updates of single links.
 //!
 //! Each update proposes a new value for one link of L, R or E, computes the
-//! change of the total action from two full evaluations, and keeps the new
-//! value with probability min(1, exp(-Delta S)). This costs O(volume) per
-//! link and is the reference for a local Delta S.
+//! change of the action from [`Action::local`], the terms at the few sites
+//! that contain the link, and keeps the new value with probability
+//! min(1, exp(-Delta S)).
 
 use rand::Rng;
 use rand_distr::{Distribution, StandardUniform};
@@ -38,10 +38,10 @@ fn keep_or_restore<T, R: Rng + ?Sized>(link: &mut T, old: T, delta_s: f64, rng: 
 pub fn update_l<R: Rng + ?Sized>(
     action: &Action, l: &mut LField, r: &RField, e: &EField, x: Site, m: Dir, eps: f64, rng: &mut R,
 ) -> bool {
-    let s_old = action.total(l, r, e);
+    let s_old = action.local(l, r, e, x, m);
     let old = l[(x, m)];
     l[(x, m)] = update(old, rng, eps);
-    let delta_s = action.total(l, r, e) - s_old;
+    let delta_s = action.local(l, r, e, x, m) - s_old;
     keep_or_restore(&mut l[(x, m)], old, delta_s, rng)
 }
 
@@ -51,10 +51,10 @@ pub fn update_l<R: Rng + ?Sized>(
 pub fn update_r<R: Rng + ?Sized>(
     action: &Action, l: &LField, r: &mut RField, e: &EField, x: Site, m: Dir, eps: f64, rng: &mut R,
 ) -> bool {
-    let s_old = action.total(l, r, e);
+    let s_old = action.local(l, r, e, x, m);
     let old = r[(x, m)];
     r[(x, m)] = update(old, rng, eps);
-    let delta_s = action.total(l, r, e) - s_old;
+    let delta_s = action.local(l, r, e, x, m) - s_old;
     keep_or_restore(&mut r[(x, m)], old, delta_s, rng)
 }
 
@@ -64,10 +64,10 @@ pub fn update_r<R: Rng + ?Sized>(
 pub fn update_e<R: Rng + ?Sized>(
     action: &Action, l: &LField, r: &RField, e: &mut EField, x: Site, m: Dir, eps: f64, rng: &mut R,
 ) -> bool {
-    let s_old = action.total(l, r, e);
+    let s_old = action.local(l, r, e, x, m);
     let old = e[(x, m)];
     e[(x, m)] = update(old, rng, eps);
-    let delta_s = action.total(l, r, e) - s_old;
+    let delta_s = action.local(l, r, e, x, m) - s_old;
     keep_or_restore(&mut e[(x, m)], old, delta_s, rng)
 }
 
@@ -109,14 +109,15 @@ mod tests {
     }
 
     #[test]
-    fn zero_action_accepts_every_proposal() {
+    fn zero_couplings_accept_every_rotation_proposal() {
+        // The measure term has no coupling and depends only on E, so with zero
+        // couplings the action does not depend on L and R.
         let mut rng = StdRng::seed_from_u64(3);
-        let (mut l, mut r, mut e) = fields(&mut rng);
+        let (mut l, mut r, e) = fields(&mut rng);
         for i in 0..10 {
             let (x, m) = (Site(i), Dir(i % 4));
             assert!(update_l(&ZERO, &mut l, &r, &e, x, m, 0.3, &mut rng));
             assert!(update_r(&ZERO, &l, &mut r, &e, x, m, 0.3, &mut rng));
-            assert!(update_e(&ZERO, &l, &r, &mut e, x, m, 0.3, &mut rng));
         }
     }
 

@@ -11,12 +11,46 @@ use rand::Rng;
 
 use crate::chiral::ChiralField;
 use crate::lattice::{Dir, Lattice, Site};
-use crate::link_variable::{Su2, Su2Field, update};
+use crate::link_variable::{Quat, Su2, Su2Field, update};
 
 /// Plaquette U_pq(x) = U_p(x) U_q(x+p) U_p(x+q)† U_q(x)† of an SU(2) field.
 pub fn plaquette(u: &Su2Field, x: Site, p: Dir, q: Dir) -> Su2 {
     let lat = u.lattice();
     u[(x, p)] * u[(lat.up(x, p), q)] * u[(lat.up(x, q), p)].inverse() * u[(x, q)].inverse()
+}
+
+/// Derivatives of the plaquette P_pq(y) with respect to the link (x, m) of
+/// the same field: d/dt P at t = 0 with U_{x,m} -> exp(t e_k) U_{x,m}, the
+/// step of [`crate::link_variable::LinkVariable`], for k = 0, 1, 2.
+///
+/// Moving the generator g to the front of the path, P -> (B g B†) P, where B
+/// is the product of the path up to where g sits: before U, or after U† for
+/// a link traversed backwards (where g† = 1 - e_k t/2 + ...). The derivative
+/// of exp(t e_k) is the pure quaternion e_k/2. Zero if the plaquette does not
+/// contain the link.
+pub fn plaquette_derivative(u: &Su2Field, y: Site, p: Dir, q: Dir, x: Site, m: Dir) -> [Quat; 3] {
+    let lat = u.lattice();
+    let path = [(y, p, false), (lat.up(y, p), q, false), (lat.up(y, q), p, true), (y, q, true)];
+    let factor = |(s, d, back): (Site, Dir, bool)| {
+        let v = *u[(s, d)].quaternion();
+        if back { v.conjugate() } else { v }
+    };
+    let plaq = path.iter().fold(Quat::identity(), |acc, &l| acc * factor(l));
+    let mut deriv = [Quat::new(0.0, 0.0, 0.0, 0.0); 3];
+    let mut prefix = Quat::identity();
+    for &(s, d, back) in &path {
+        let f = factor((s, d, back));
+        if (s, d) == (x, m) {
+            let (b, sign) = if back { (prefix * f, -1.0) } else { (prefix, 1.0) };
+            for (k, dk) in deriv.iter_mut().enumerate() {
+                let mut v = nalgebra::Vector3::zeros();
+                v[k] = 0.5;
+                *dk += b * Quat::from_imag(v) * b.conjugate() * plaq * sign;
+            }
+        }
+        prefix = prefix * f;
+    }
+    deriv
 }
 
 /// Polyakov loop in direction m: 1/2 Tr of the product of the links around
@@ -39,6 +73,11 @@ pub fn polyakov(u: &Su2Field, m: Dir) -> f64 {
     sum / starts.len() as f64
 }
 
+/// L or R with every link the identity.
+pub fn identity<C>(lattice: &Arc<Lattice>) -> ChiralField<C> {
+    ChiralField::new(Su2Field::filled(lattice, Su2::identity()))
+}
+
 /// Random L or R configuration: each link is the identity moved by one random
 /// step of size `eps`.
 pub fn random<C, R: Rng + ?Sized>(lattice: &Arc<Lattice>, rng: &mut R, eps: f64) -> ChiralField<C> {
@@ -52,6 +91,33 @@ mod tests {
     use approx::assert_relative_eq;
     use nalgebra::Vector3;
     use std::sync::Arc;
+
+    #[test]
+    fn plaquette_derivative_matches_finite_difference() {
+        use crate::link_variable::LinkVariable;
+        use rand::SeedableRng;
+        use rand::rngs::StdRng;
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let mut rng = StdRng::seed_from_u64(14);
+        let u: Su2Field = Su2Field::from_fn(&lat, |_, _| update(Su2::identity(), &mut rng, 1.0));
+        let y = lat.index([1, 0, 2, 1]);
+        let (p, q) = (Dir(0), Dir(1));
+        let h = 1e-6;
+        // The four links of the plaquette, and one link not in it.
+        let links = [(y, p), (lat.up(y, p), q), (lat.up(y, q), p), (y, q), (y, Dir(2))];
+        for (x, m) in links {
+            let deriv = plaquette_derivative(&u, y, p, q, x, m);
+            for (k, dk) in deriv.iter().enumerate() {
+                let mut a = Vector3::zeros();
+                a[k] = h;
+                let (mut up, mut dn) = (u.clone(), u.clone());
+                up[(x, m)] = u[(x, m)].step(&a);
+                dn[(x, m)] = u[(x, m)].step(&-a);
+                let fd = (*plaquette(&up, y, p, q).quaternion() - *plaquette(&dn, y, p, q).quaternion()) / (2.0 * h);
+                assert_relative_eq!(*dk, fd, epsilon = 1e-8);
+            }
+        }
+    }
 
     #[test]
     fn polyakov_of_identity_is_one() {

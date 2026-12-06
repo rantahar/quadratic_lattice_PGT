@@ -146,6 +146,18 @@ impl<T> LinkField<T> {
         Self { lattice: Arc::clone(lattice), data }
     }
 
+    /// Like [`LinkField::from_fn`], with the links computed in parallel.
+    pub fn par_from_fn(lattice: &Arc<Lattice>, f: impl Fn(Site, Dir) -> T + Sync) -> Self
+    where
+        T: Send,
+    {
+        let data = (0..lattice.volume() * DIM)
+            .into_par_iter()
+            .map(|i| f(Site(i / DIM), Dir(i % DIM)))
+            .collect();
+        Self { lattice: Arc::clone(lattice), data }
+    }
+
     /// The lattice this field is defined on.
     pub fn lattice(&self) -> &Arc<Lattice> {
         &self.lattice
@@ -260,6 +272,18 @@ mod tests {
             for m in Dir::ALL {
                 let expected = if (x, m) == (Site(5), Dir(2)) { 7 } else { 0 };
                 assert_eq!(f[(x, m)], expected);
+            }
+        }
+    }
+
+    #[test]
+    fn par_from_fn_matches_from_fn() {
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let f = |x: Site, m: Dir| 10 * x.0 + m.0;
+        let (a, b) = (LinkField::from_fn(&lat, f), LinkField::par_from_fn(&lat, f));
+        for x in lat.sites() {
+            for m in Dir::ALL {
+                assert_eq!(a[(x, m)], b[(x, m)]);
             }
         }
     }

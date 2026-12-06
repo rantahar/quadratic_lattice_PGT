@@ -41,3 +41,32 @@ pub fn basis_frame(lat: &Arc<Lattice>) -> EField {
     ];
     EField::from_fn(lat, |_, m| basis[m.0])
 }
+
+/// Step of the finite differences.
+pub const H: f64 = 1e-6;
+
+/// Central difference of `s` along generator k of the SU(2) link (x, m) of
+/// `u`, with the Metropolis step U -> exp(a) U.
+pub fn fd_rotation<C: Clone>(
+    u: &crate::chiral::ChiralField<C>, x: crate::lattice::Site, m: crate::lattice::Dir, k: usize,
+    s: impl Fn(&crate::chiral::ChiralField<C>) -> f64,
+) -> f64 {
+    use crate::link_variable::LinkVariable;
+    let mut a = nalgebra::Vector3::zeros();
+    a[k] = H;
+    let (mut up, mut dn) = (u.clone(), u.clone());
+    up[(x, m)] = u[(x, m)].step(&a);
+    dn[(x, m)] = u[(x, m)].step(&-a);
+    (s(&up) - s(&dn)) / (2.0 * H)
+}
+
+/// Central difference of `s` along sigma_a of the E link (x, m).
+pub fn fd_e(
+    e: &EField, x: crate::lattice::Site, m: crate::lattice::Dir, a: usize, s: impl Fn(&EField) -> f64,
+) -> f64 {
+    let d = vielbein::basis(a) * H;
+    let (mut up, mut dn) = (e.clone(), e.clone());
+    up[(x, m)] = e[(x, m)] + d;
+    dn[(x, m)] = e[(x, m)] - d;
+    (s(&up) - s(&dn)) / (2.0 * H)
+}

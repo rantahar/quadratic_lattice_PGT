@@ -984,3 +984,98 @@ So all together we have 4 action terms and 4 couplings,
 
 
 
+
+
+## The measure
+
+The path integral is
+
+$$
+  Z = \int \prod_{x,\mu} dF^\mu_x \, dL_{x\mu} \, dR_{x\mu} \; e^{-S},
+$$
+
+with $dF^\mu_x = \prod_a dF^\mu_{x,a}$ flat and $dL$, $dR$ the Haar measure of SU(2).
+An invariant action is not enough: the measure must also be invariant, or the
+symmetry is broken by the integration itself.
+
+A transformation is a change of variables, $F' = F + \delta F$. The measure changes by
+the Jacobian,
+
+$$
+  \prod dF' = \det \left ( \frac {\partial F'}{\partial F} \right ) \prod dF
+  = \left ( 1 + \sum_{x,\mu,a} \frac {\partial \, \delta F^\mu_{x,a}}{\partial F^\mu_{x,a}} \right ) \prod dF
+$$
+
+to first order in $\epsilon$. Only the trace enters, so we only need how $\delta F^\mu_x$
+depends on $F^\mu_x$ itself. The neighbours $F_{x \pm \nu}$ in $\Phi$ are other
+variables and drop out.
+
+Under rotations $F^\mu_x \to \Lambda_{L,x} F^\mu_x \Lambda^\dagger_{R,x}$ rotates the four
+components $F^\mu_{x,a}$ by an SO(4) matrix, with determinant 1. The Haar measure is
+invariant by construction. So rotations leave the measure invariant exactly.
+
+**Translations of $F$.** In
+
+$$
+  \delta F^\mu_x = - F^\nu_x \partial_\nu \epsilon_{x,\mu} + \Phi^\mu_x,
+$$
+
+$F^\mu_x$ appears in the first term at $\nu = \mu$, giving $-\partial_\mu \epsilon_{x,\mu}$
+(no sum) for each of the four components $a$. In $\Phi^\mu_x$ it appears in
+$-\frac 12 \epsilon_{x,\nu} F^\mu_x + \frac 12 \epsilon_{x-\nu,\nu} F^\mu_x$, the same for
+all 16 components $(\mu, a)$. Summing,
+
+$$
+  \sum_{\mu,a} \frac {\partial \, \delta F^\mu_{x,a}}{\partial F^\mu_{x,a}}
+  = -4 \sum_\mu \partial_\mu \epsilon_{x,\mu}
+    - 8 \sum_\nu \left ( \epsilon_{x,\nu} - \epsilon_{x-\nu,\nu} \right )
+$$
+
+This does not depend on the fields, and both terms are differences that sum to zero
+over the periodic lattice. The flat measure $dF$ is invariant to order $a$.
+
+The same holds for $L$ and $R$. $\delta L_{x\mu} = -\Omega^L_{x\mu} L_{x\mu}$, and $\Omega$
+depends on $L_{x\mu}$ through the plaquettes, which all start with $L_{x\mu}$. The trace
+is proportional to $\frac 12 \mathrm{Tr} P = 1 - O(a^4)$, leaving
+$\epsilon_{x,\nu} - \epsilon_{x-\nu,\nu}$ again, a difference that sums to zero.
+
+**The measure for $E$.** We simulate $E$, not $F$. At each site $E_x = F_x^{-1}$ as a
+$4 \times 4$ matrix, and inverting an $n \times n$ matrix has the Jacobian
+$|\det|^{-2n}$:
+
+$$
+  dE_x = |\det F_x|^{-8} \, dF_x = |\det E_x|^{8} \, dF_x ,
+  \qquad
+  dF_x = |\det E_x|^{-8} \, dE_x
+$$
+
+So the flat measure in $E$ is not the flat measure in $F$. Under a translation,
+using $\delta \det E_x = \partial_\rho (\epsilon_{x,\rho} \det E_x)$ from the measure of
+the $\beta$ term,
+
+$$
+  \delta \sum_x \ln |\det E_x|
+  = \sum_x \left ( \partial_\rho \epsilon_{x,\rho}
+    + \epsilon_{x,\rho} \partial_\rho \ln |\det E_x| \right )
+  = \sum_x \epsilon_{x,\rho} \partial_\rho \ln |\det E_x| ,
+$$
+
+which does not vanish. The flat measure $\prod dE$ changes by
+$1 + 8 \sum_x \epsilon_{x,\rho} \partial_\rho \ln |\det E_x|$, and the invariant measure is
+
+$$
+  \prod_x |\det E_x|^{-8} \, dE_x = \prod_x dF_x
+$$
+
+A weight $|\det E_x|^{-p}$ with any other power leaves
+$(8 - p) \sum_x \epsilon_{x,\rho} \partial_\rho \ln |\det E_x|$, so the power is fixed.
+
+When integrating over $E$, the weight can be written as an action term,
+
+$$
+  \prod_x |\det E_x|^{-8} = e^{-S_\mathrm{measure}},
+  \qquad
+  S_\mathrm{measure} = 8 \sum_x \ln |\det E_x|
+$$
+
+It has no free coupling, and it is logarithmic in the volume, unlike the other terms.

@@ -13,10 +13,14 @@
 
 use rayon::prelude::*;
 
+use nalgebra::Vector3;
+
+use crate::action::sites_touching;
 use crate::chiral::{ChiralField, Left, Right};
 use crate::lattice::{DIM, Dir, Site};
-use crate::rotation::plaquette;
-use crate::vielbein::{Area, EField};
+use crate::link_variable::Quat;
+use crate::rotation::{plaquette, plaquette_derivative};
+use crate::vielbein::{Area, EField, basis};
 
 const _: () = assert!(DIM == 4, "the gravity action is 4-dimensional");
 
@@ -62,6 +66,46 @@ pub fn gravity_at<C: GravitySign>(u: &ChiralField<C>, e: &EField, x: Site, kappa
 /// [`RField`](crate::chiral::RField).
 pub fn gravity<C: GravitySign>(u: &ChiralField<C>, e: &EField, kappa: f64) -> f64 {
     u.lattice().par_sites().map(|x| gravity_at(u, e, x, kappa)).sum::<f64>()
+}
+
+/// Force of one chirality's gravity term on the E link (x, m): dS/dE_{x,m,a}
+/// as a quaternion with components a = (real, i, j, k). E_{x,m} enters only
+/// the areas at x, and the area is bilinear.
+pub fn gravity_force_e<C: GravitySign>(u: &ChiralField<C>, e: &EField, x: Site, m: Dir, kappa: f64) -> Quat {
+    let mut grad = [0.0; 4];
+    for (mn, pq, sign) in PLANES {
+        let plaq = plaquette(u, x, pq[0], pq[1]).imag();
+        for (a, g) in grad.iter_mut().enumerate() {
+            let mut d_area = Vector3::zeros();
+            if mn[0] == m {
+                d_area += C::area_of(basis(a), e[(x, mn[1])]);
+            }
+            if mn[1] == m {
+                d_area += C::area_of(e[(x, mn[0])], basis(a));
+            }
+            *g += sign * d_area.dot(&plaq);
+        }
+    }
+    Quat::new(grad[0], grad[1], grad[2], grad[3]) * (2.0 * C::GRAVITY_SIGN * kappa)
+}
+
+/// Force of one chirality's gravity term on its own SU(2) link (x, m): the
+/// derivatives along the step generators e_k, k = 0, 1, 2. The link enters
+/// the plaquettes at the sites in [`sites_touching`].
+pub fn gravity_force_rotation<C: GravitySign>(
+    u: &ChiralField<C>, e: &EField, x: Site, m: Dir, kappa: f64,
+) -> Vector3<f64> {
+    let mut force = Vector3::zeros();
+    for y in sites_touching(e, x, m) {
+        for (mn, pq, sign) in PLANES {
+            let area = C::area(e, y, mn[0], mn[1]);
+            let deriv = plaquette_derivative(u, y, pq[0], pq[1], x, m);
+            for k in 0..3 {
+                force[k] += sign * area.dot(&deriv[k].imag());
+            }
+        }
+    }
+    force * (2.0 * C::GRAVITY_SIGN * kappa)
 }
 
 #[cfg(test)]
@@ -181,5 +225,33 @@ mod tests {
         });
         assert_relative_eq!(gravity(&l2, &e2, 1.0), gravity(&l, &e, 1.0), epsilon = 1e-10);
         assert_relative_eq!(gravity(&r2, &e2, 1.0), gravity(&r, &e, 1.0), epsilon = 1e-10);
+    }
+
+    #[test]
+    fn forces_match_finite_difference() {
+        use crate::action::testing::{fd_e, fd_rotation};
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let mut rng = StdRng::seed_from_u64(16);
+        let l = LField::new(random_su2(&lat, &mut rng));
+        let r = RField::new(random_su2(&lat, &mut rng));
+        let e = random_e(&lat, &mut rng);
+        let kappa = 0.7;
+        for i in 0..8 {
+            let (x, m) = (Site(5 * i), Dir(i % 4));
+            let (fl, fr) = (gravity_force_rotation(&l, &e, x, m, kappa), gravity_force_rotation(&r, &e, x, m, kappa));
+            for k in 0..3 {
+                let fd_l = fd_rotation(&l, x, m, k, |l| gravity(l, &e, kappa));
+                let fd_r = fd_rotation(&r, x, m, k, |r| gravity(r, &e, kappa));
+                assert_relative_eq!(fl[k], fd_l, epsilon = 1e-6, max_relative = 1e-6);
+                assert_relative_eq!(fr[k], fd_r, epsilon = 1e-6, max_relative = 1e-6);
+            }
+            let (gl, gr) = (gravity_force_e(&l, &e, x, m, kappa), gravity_force_e(&r, &e, x, m, kappa));
+            for a in 0..4 {
+                let fd_l = fd_e(&e, x, m, a, |e| gravity(&l, e, kappa));
+                let fd_r = fd_e(&e, x, m, a, |e| gravity(&r, e, kappa));
+                assert_relative_eq!(gl.coords[(a + 3) % 4], fd_l, epsilon = 1e-6, max_relative = 1e-6);
+                assert_relative_eq!(gr.coords[(a + 3) % 4], fd_r, epsilon = 1e-6, max_relative = 1e-6);
+            }
+        }
     }
 }
