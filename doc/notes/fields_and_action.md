@@ -338,8 +338,8 @@ $$
 
 The forward hop is left with a left-handed rotation between $x$ and $x+\mu$, the
 backward hop with a right-handed rotation between $x$ and $x-\mu$, because
-$F^\dagger$ changes the chirality at $x-\mu$. In the right-handed hops it is the
-other way around:
+$F^\dagger$ from $x-\mu$ swaps the order of chiralities. In the right-handed hops it is 
+the other way around:
 
 $$
   \bar\psi_{Rx} F^\mu_x \psi_{R,x+\mu} \to
@@ -376,7 +376,7 @@ $$
     \bar\psi_{Lx} R^\dagger_{x-\mu,\mu} F^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu} +
     \bar\psi_{Rx} F^\mu_x R_{x\mu} \psi_{R,x+\mu} -
     \bar\psi_{Rx} L^\dagger_{x-\mu,\mu} F^\mu_{x-\mu} \psi_{R,x-\mu}
-  \right ] +
+  \right ] + \\
   \sum_x \left [ m\bar \psi_{Lx} \psi_{Rx} + m \bar \psi_{Rx} \psi_{Lx} \right ]
 $$
 
@@ -422,30 +422,229 @@ $$
               \epsilon_{x-\nu,\nu} \bar\psi_{R,x-\nu} L_{x-\nu,\nu})
 $$
 
-$\bar\psi_L$ is moved with $R$ because it rotates with $\Lambda_R$. In each mass
-term both fields are moved with the same link ($R$ in $\bar\psi_L \psi_R$, $L$ in
-$\bar\psi_R \psi_L$), and the relabelling of the mass term check goes through with
-the link included. The mass terms stay invariant.
+$\bar\psi_L$ is moved with $R$ because it rotates with $\Lambda_R$. At $L = R = 1$
+this is the translation we started from.
 
-In the kinetic terms, the steps are those of the translation section with $\partial$
-replaced by covariant differences, to order $a$, writing $L_{x\mu} \approx 1 + a A_{L,\mu}$.
-The only new ingredient is that covariant differences do not commute:
+**Mass terms.** In $\bar\psi_L \psi_R$ both fields are moved with $R$:
 
 $$
-  [D_\mu, \epsilon_\nu D_\nu] = (\partial_\mu \epsilon_\nu) D_\nu + \epsilon_\nu F^L_{\mu\nu},
+  \sum_x \bar\psi_{Lx} \psi_{Rx} \to \sum_x \bar\psi_{Lx} \psi_{Rx} + \\
+  \frac 12 \sum_x \left [
+    \epsilon_{x,\nu} \bar\psi_{Lx} R_{x\nu} \psi_{R,x+\nu} -
+    \epsilon_{x-\nu,\nu} \bar\psi_{Lx} R^\dagger_{x-\nu,\nu} \psi_{R,x-\nu} +
+    \epsilon_{x,\nu} \bar\psi_{L,x+\nu} R^\dagger_{x\nu} \psi_{Rx} -
+    \epsilon_{x-\nu,\nu} \bar\psi_{L,x-\nu} R_{x-\nu,\nu} \psi_{Rx}
+  \right ]
 $$
 
-where $F^L_{\mu\nu}$ is the field strength of $L$. The first term is the
-translation leftover from before, absorbed by $F$, now with a covariant
-difference. The second term is new. It multiplies the field like a change of the
-connection, so it is absorbed by $L$ (and in the same way by $R$),
-with $\delta A_{L,\mu} = \epsilon_\nu F^L_{\nu\mu}$. On the lattice the field strength
-is the imaginary part of the plaquette,
-$P^L_{x,\nu\mu} = L_{x\nu} L_{x+\nu,\mu} L^\dagger_{x+\mu,\nu} L^\dagger_{x\mu} \approx 1 + a^2 F^L_{\nu\mu}$.
+Relabelling $x \to x-\nu$ in the third term and $x \to x+\nu$ in the fourth gives
+$\epsilon_{x-\nu,\nu} \bar\psi_{Lx} R^\dagger_{x-\nu,\nu} \psi_{R,x-\nu}$ and
+$-\epsilon_{x,\nu} \bar\psi_{Lx} R_{x\nu} \psi_{R,x+\nu}$, which cancel the first two.
+$\bar\psi_R \psi_L$ is the same with $L$. The mass terms are exactly invariant.
 
-### Result
+**Kinetic term.** We do the left-handed part. Writing the derivative operator as
 
-$F$, $L$ and $R$ together absorb both symmetries. Under local rotations (exact):
+$$
+  \mathcal D_L \psi_{Lx} = \frac 12 \left [
+    F^{\mu\dagger}_x L_{x\mu} \psi_{L,x+\mu} -
+    R^\dagger_{x-\mu,\mu} F^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu}
+  \right ],
+$$
+
+so that $S_L = \sum_x \bar\psi_{Lx} \mathcal D_L \psi_{Lx}$. For
+$F^\mu_{x,a} = \delta^\mu_a$, $L = R = 1$ it is $\bar\sigma_\mu \partial_\mu$, and like
+$\partial_\mu$ it shifts every $x$ in what it acts on. The change of $\psi_L$ gives
+$\sum_x \bar\psi_{Lx} \mathcal D_L \delta\psi_{Lx}$. In the change of $\bar\psi_L$ we
+relabel so that $\bar\psi_L$ stays at $x$:
+
+$$
+  \sum_x \delta\bar\psi_{Lx} \mathcal D_L \psi_{Lx} =
+  \frac 12 \sum_x \left [
+    \epsilon_{x,\nu} \bar\psi_{L,x+\nu} R^\dagger_{x\nu} \mathcal D_L \psi_{Lx} -
+    \epsilon_{x-\nu,\nu} \bar\psi_{L,x-\nu} R_{x-\nu,\nu} \mathcal D_L \psi_{Lx}
+  \right ] = \\
+  \frac 12 \sum_x \bar\psi_{Lx} \left [
+    \epsilon_{x-\nu,\nu} R^\dagger_{x-\nu,\nu} \mathcal D_L \psi_{L,x-\nu} -
+    \epsilon_{x,\nu} R_{x\nu} \mathcal D_L \psi_{L,x+\nu}
+  \right ]
+$$
+
+Together
+
+$$
+  S_L \to S_L + \frac 12 \sum_x \bar\psi_{Lx} \left [
+    \mathcal D_L (\epsilon_{x,\nu} L_{x\nu} \psi_{L,x+\nu}) -
+    \epsilon_{x,\nu} R_{x\nu} \mathcal D_L \psi_{L,x+\nu} -
+    \mathcal D_L (\epsilon_{x-\nu,\nu} L^\dagger_{x-\nu,\nu} \psi_{L,x-\nu}) +
+    \epsilon_{x-\nu,\nu} R^\dagger_{x-\nu,\nu} \mathcal D_L \psi_{L,x-\nu}
+  \right ]
+$$
+
+This is step 3 of the flat calculation with $\bar\sigma_\mu \partial_\mu \to \mathcal D_L$.
+There only $\epsilon$ differed between the two orders of hopping and translating. Now
+$F$ and the links differ too.
+
+The forward hops of the first two terms reach $x+\mu+\nu$ in two orders. Writing
+$\epsilon_{x+\mu,\nu} = \epsilon_{x,\nu} + \Delta_\mu \epsilon_{x,\nu}$, they are
+
+$$
+  \frac 12 (\Delta_\mu \epsilon_{x,\nu}) F^{\mu\dagger}_x L_{x\mu} L_{x+\mu,\nu} \psi_{L,x+\mu+\nu} +
+  \frac 12 \epsilon_{x,\nu} \left [
+    F^{\mu\dagger}_x L_{x\mu} L_{x+\mu,\nu} -
+    R_{x\nu} F^{\mu\dagger}_{x+\nu} L_{x+\nu,\mu}
+  \right ] \psi_{L,x+\mu+\nu}
+$$
+
+The first term is the flat one. The bracket compares hopping first ($\mu$, then
+translating by $\nu$) with translating first. Using
+$L_{x\mu} L_{x+\mu,\nu} = P^L_{x,\mu\nu} L_{x\nu} L_{x+\nu,\mu}$ it is exactly
+
+$$
+  F^{\mu\dagger}_x L_{x\mu} L_{x+\mu,\nu} - R_{x\nu} F^{\mu\dagger}_{x+\nu} L_{x+\nu,\mu} =
+  -\left [ \nabla_\nu F^{\mu\dagger}_x + F^{\mu\dagger}_x (1 - P^L_{x,\mu\nu}) \right ]
+  L_{x\nu} L_{x+\nu,\mu}
+$$
+
+with the covariant difference of $F$ and the plaquette
+
+$$
+  \nabla_\nu F^{\mu\dagger}_x = R_{x\nu} F^{\mu\dagger}_{x+\nu} L^\dagger_{x\nu} - F^{\mu\dagger}_x,
+  \qquad
+  P^L_{x,\mu\nu} = L_{x\mu} L_{x+\mu,\nu} L^\dagger_{x+\nu,\mu} L^\dagger_{x\nu}
+$$
+
+$\nabla_\nu F^\dagger_x$ rotates like $F^\dagger_x$. The two orders differ by the change
+of $F$ along $\nu$ and by the curvature of $L$.
+
+The forward hops of the last two terms are, in the same way,
+
+$$
+  -\frac 12 (\Delta_\mu \epsilon_{x-\nu,\nu}) F^{\mu\dagger}_x L_{x\mu} L^\dagger_{x+\mu-\nu,\nu}
+    \psi_{L,x+\mu-\nu} -
+  \frac 12 \epsilon_{x-\nu,\nu} \left [
+    F^{\mu\dagger}_x L_{x\mu} L^\dagger_{x+\mu-\nu,\nu} -
+    R^\dagger_{x-\nu,\nu} F^{\mu\dagger}_{x-\nu} L_{x-\nu,\mu}
+  \right ] \psi_{L,x+\mu-\nu}
+$$
+
+with
+
+$$
+  F^{\mu\dagger}_x L_{x\mu} L^\dagger_{x+\mu-\nu,\nu} - R^\dagger_{x-\nu,\nu} F^{\mu\dagger}_{x-\nu} L_{x-\nu,\mu} =
+  \left [ F^{\mu\dagger}_x - R^\dagger_{x-\nu,\nu} F^{\mu\dagger}_{x-\nu} L_{x-\nu,\nu} -
+    F^{\mu\dagger}_x (1 - P^L_{x,\mu,-\nu}) \right ]
+  L^\dagger_{x-\nu,\nu} L_{x-\nu,\mu},
+$$
+
+$$
+  P^L_{x,\mu,-\nu} = L_{x\mu} L^\dagger_{x+\mu-\nu,\nu} L^\dagger_{x-\nu,\mu} L_{x-\nu,\nu},
+$$
+
+the plaquette below the link in the $\nu$ direction. It circles the opposite way,
+so $\mathrm{Im}\, P^L_{x,\mu,-\nu} \approx -\mathrm{Im}\, P^L_{x,\mu\nu}$.
+
+In the backward hops the hop ends in $R^\dagger$, and the transport that is moved past
+it is the $R$ of $\bar\psi_L$. The same steps give the $R$ plaquette, for example
+
+$$
+  R^\dagger_{x-\mu,\mu} F^{\mu\dagger}_{x-\mu} L_{x-\mu,\nu} -
+  R_{x\nu} R^\dagger_{x-\mu+\nu,\mu} F^{\mu\dagger}_{x-\mu+\nu} =
+  -R^\dagger_{x-\mu,\mu} \left [ \nabla_\nu F^{\mu\dagger}_{x-\mu} +
+    (P^R_{x-\mu,\mu\nu} - 1)(F^{\mu\dagger}_{x-\mu} + \nabla_\nu F^{\mu\dagger}_{x-\mu})
+  \right ] L_{x-\mu,\nu}
+$$
+
+using $R_{x\nu} R^\dagger_{x-\mu+\nu,\mu} = R^\dagger_{x-\mu,\mu} P^R_{x-\mu,\mu\nu} R_{x-\mu,\nu}$.
+
+So far everything is exact. To order $a$ we now drop the following. Each
+changes the action at one order of $a$ above the terms we keep:
+
+1. The difference between a field reached in two steps and the field on the link,
+   e.g. $L_{x\nu} L_{x+\nu,\mu} \psi_{L,x+\nu+\mu}$ and
+   $L^\dagger_{x-\nu,\nu} L_{x-\nu,\mu} \psi_{L,x-\nu+\mu}$ replaced by
+   $L_{x\mu} \psi_{L,x+\mu}$. The $+\nu$ and $-\nu$ versions differ from it with
+   opposite signs, so what is dropped is a difference of products of two first
+   differences, like $C^\pm$.
+2. The real part of $P - 1$, two orders of $a$ below its imaginary part.
+3. Changes of the hop's $F$ that are one order of $a$ below $\Phi$:
+   $\Delta \epsilon \, \nabla F$, $(P-1)\nabla F$, and $F$ at $x$ versus at $x-\mu$
+   under $\Delta\epsilon$.
+
+A smooth change $\delta F$ enters the forward hop from $x$ and the backward hop from
+$x+\mu$ with opposite signs, so the two nearly cancel and leave a derivative. $L$
+appears only in the forward hops and $R$ only in the backward ones, so their changes
+do not cancel. This is why the curvature terms change the action at the same order
+as the $\partial\epsilon$ and $\Phi$ terms, and are kept. With
+$\mathrm{Im}\, q = \frac 12 (q - q^\dagger)$, and as in the flat case
+$\frac 12 (\Delta_\mu \epsilon_{x,\nu} + \Delta_\mu \epsilon_{x-\mu,\nu}) = \partial_\mu \epsilon_{x,\nu}$,
+
+$$
+  S_L \to S_L + \frac 12 \sum_x \bar\psi_{Lx} \left [
+    (\partial_\mu \epsilon_{x,\nu}) F^{\mu\dagger}_x L_{x\nu} \psi_{L,x+\nu} -
+    (\partial_\mu \epsilon_{x-\nu,\nu}) R^\dagger_{x-\nu,\nu} F^{\mu\dagger}_{x-\nu} \psi_{L,x-\nu}
+  \right . \\ \left .
+    - \Phi^{\mu\dagger}_x L_{x\mu} \psi_{L,x+\mu} +
+    R^\dagger_{x-\mu,\mu} \Phi^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu} +
+    F^{\mu\dagger}_x \Omega^L_{x\mu} L_{x\mu} \psi_{L,x+\mu} +
+    R^\dagger_{x-\mu,\mu} \Omega^R_{x-\mu,\mu} F^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu}
+  \right ]
+$$
+
+with
+
+$$
+  \Phi^\mu_x = \frac 12 \epsilon_{x,\nu} (L_{x\nu} F^\mu_{x+\nu} R^\dagger_{x\nu} - F^\mu_x) +
+    \frac 12 \epsilon_{x-\nu,\nu} (F^\mu_x - L^\dagger_{x-\nu,\nu} F^\mu_{x-\nu} R_{x-\nu,\nu}), \\
+  \Omega^L_{x\mu} = \frac 12 \left (
+    \epsilon_{x,\nu} \mathrm{Im}\, P^L_{x,\mu\nu} -
+    \epsilon_{x-\nu,\nu} \mathrm{Im}\, P^L_{x,\mu,-\nu} \right ),
+  \qquad
+  \Omega^R_{x\mu} = \frac 12 \left (
+    \epsilon_{x,\nu} \mathrm{Im}\, P^R_{x,\mu\nu} -
+    \epsilon_{x-\nu,\nu} \mathrm{Im}\, P^R_{x,\mu,-\nu} \right )
+$$
+
+$\Phi^\mu_x$ is the change of $F^\mu_x$ when it is moved by $\epsilon$, a covariant
+symmetric difference. $\Omega$ is the curvature along the translation. The backward
+hop on the link $(x-\mu,\mu)$ comes with $\epsilon$ at $x$, the forward hop on the same
+link with $\epsilon$ at $x-\mu$. We have written both with $x-\mu$; the difference is
+of the third kind above.
+
+The action changes with $F$, $L$ and $R$ by
+
+$$
+  \frac 12 \sum_x \bar\psi_{Lx} \left [
+    \delta F^{\mu\dagger}_x L_{x\mu} \psi_{L,x+\mu} +
+    F^{\mu\dagger}_x \delta L_{x\mu} \psi_{L,x+\mu} -
+    \delta R^\dagger_{x-\mu,\mu} F^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu} -
+    R^\dagger_{x-\mu,\mu} \delta F^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu}
+  \right ]
+$$
+
+The $\partial\epsilon$ terms sit on the $\nu$ hops and cancel with
+$\delta F^\nu_x = -F^\mu_x \partial_\mu \epsilon_{x,\nu}$, as before. The $\Phi$ terms
+cancel with $\delta F^\mu_x = \Phi^\mu_x$. The $\Omega^L$ term cancels with
+$\delta L_{x\mu} = -\Omega^L_{x\mu} L_{x\mu}$, and the $\Omega^R$ term with
+$\delta R_{x\mu} = -\Omega^R_{x\mu} R_{x\mu}$, since $\Omega^\dagger = -\Omega$. Both
+keep $L$ and $R$ in $SU(2)$.
+
+The right-handed kinetic term goes the same way with $L \leftrightarrow R$ and
+$F^\dagger \to F$. Its forward hop $F^\mu_x R_{x\mu}$ is the conjugate of the
+left-handed backward hop on the same link, and its backward hop
+$L^\dagger_{x-\mu,\mu} F^\mu_{x-\mu}$ the conjugate of the left-handed forward hop, so
+it requires the same $\delta F$, $\delta L$ and $\delta R$.
+
+For $L = R = 1$, $\Phi^\mu_x$ is a symmetric difference that reduces to
+$\epsilon_{x,\nu} \partial_\nu F^\mu_x$ to order $a$, the rule we found before. To
+leading order, $P^L_{x,\mu\nu} \approx 1 + a^2 F^L_{\mu\nu}$ and
+$\delta A_{L,\mu} = \epsilon_\nu F^L_{\nu\mu}$, the usual covariant translation of a
+gauge field.
+
+### Gauge fields
+
+Locally symmetric spinors require 3 gauge fields, $F$, $L$ and $R$. $F$ is a quaternion
+with free length and $L$ and $R$ are in SU(2) and can be represented by quaternions of
+length 1. Together absorb both symmetries. Under local rotations:
 
 $$
   F^\mu_x \to \Lambda_{L,x} F^\mu_x \Lambda^\dagger_{R,x},
@@ -458,17 +657,330 @@ $$
 Under local translations (to order $a$):
 
 $$
-  F^\mu_x \to F^\mu_x - F^\nu_x \partial_\nu \epsilon_{x,\mu} +
-    \frac 12 \epsilon_{x,\nu} (L_{x\nu} F^\mu_{x+\nu} R^\dagger_{x\nu} -
-                               L^\dagger_{x-\nu,\nu} F^\mu_{x-\nu} R_{x-\nu,\nu})
-$$
-
-$$
-  L_{x\mu} \to (1 + \epsilon_{x,\nu} \mathrm{vec}\, P^L_{x,\nu\mu}) L_{x\mu},
+  F^\mu_x \to F^\mu_x - F^\nu_x \partial_\nu \epsilon_{x,\mu} + \Phi^\mu_x,
   \qquad
-  R_{x\mu} \to (1 + \epsilon_{x,\nu} \mathrm{vec}\, P^R_{x,\nu\mu}) R_{x\mu}
+  L_{x\mu} \to (1 - \Omega^L_{x\mu}) L_{x\mu},
+  \qquad
+  R_{x\mu} \to (1 - \Omega^R_{x\mu}) R_{x\mu}
 $$
 
-The translation of $F$ is the earlier one with $\partial_\nu F$ replaced by the
-covariant symmetric difference. The connections change by the field strength
-along the translation.
+with
+
+$$
+  \Phi^\mu_x = \frac 12 \epsilon_{x,\nu} (L_{x\nu} F^\mu_{x+\nu} R^\dagger_{x\nu} - F^\mu_x) +
+    \frac 12 \epsilon_{x-\nu,\nu} (F^\mu_x - L^\dagger_{x-\nu,\nu} F^\mu_{x-\nu} R_{x-\nu,\nu}), \\
+  \Omega^L_{x\mu} = \frac 12 \left (
+    \epsilon_{x,\nu} \mathrm{Im}\, P^L_{x,\mu\nu} -
+    \epsilon_{x-\nu,\nu} \mathrm{Im}\, P^L_{x,\mu,-\nu} \right ),
+  \qquad
+  \Omega^R_{x\mu} = \frac 12 \left (
+    \epsilon_{x,\nu} \mathrm{Im}\, P^R_{x,\mu\nu} -
+    \epsilon_{x-\nu,\nu} \mathrm{Im}\, P^R_{x,\mu,-\nu} \right ), \\
+  P^L_{x,\mu\nu} = L_{x\mu} L_{x+\mu,\nu} L^\dagger_{x+\nu,\mu} L^\dagger_{x\nu},
+  \qquad
+  P^L_{x,\mu,-\nu} = L_{x\mu} L^\dagger_{x+\mu-\nu,\nu} L^\dagger_{x-\nu,\mu} L_{x-\nu,\nu},
+  \qquad
+  \mathrm{Im}\, q = \frac 12 (q - q^\dagger)
+$$
+
+and $P^R$ the same with $R$.
+
+In simulations we do not really need the transformation, just the dynamic fields.
+We are not simulating the fermions, either, just the gauge fields.
+
+
+## Action
+
+The action is constructed from all possible gauge-invariant terms. For gauge theories,
+this is the field strength squared, which comes from transporting a charged object around
+a point-loop.
+
+The gravity gauge fields are a bit different. The field strength can be derived in the
+same way. On the lattice, a parallel trasport around the smallest possible loop is the 
+plaquette, $P^L_{x,\mu,\nu}$ and $P^R_{x,\mu,\nu}$, constructed from the $L$ and $R$ 
+fields respectively. These are not invariant under rotations or translations, though.
+At minimun we need to contract away the indexes $\mu$ and $\nu$ and of course handle
+the $x$ index of translations.
+
+Unlike in gauge theories, we have many different options for contractions.
+
+
+### Plaquette of rotations
+
+The usual lattice gauge term $\frac 12 \mathrm{Tr}\, P^L_{x,\mu,\nu}$ does work,
+although we have to define
+the index raising. We are keeping that term, since it is invariant and has the 
+appropriate  dimension (similar to gauge theories).
+
+Under a rotation the factors inside the loop cancel pairwise,
+$\Lambda^\dagger_{L,x+\mu} \Lambda_{L,x+\mu}$ and so on, leaving
+
+$$
+  P^L_{x,\mu\nu} \to \Lambda_{L,x} P^L_{x,\mu\nu} \Lambda^\dagger_{L,x}
+$$
+
+The trace $\frac 12 \mathrm{Tr}\, P^L_{x,\mu\nu}$ is invariant.
+
+**Translations.** Each link changes by $\delta L_{x\mu} = -\Omega^L_{x\mu} L_{x\mu}$, so
+$\delta L^\dagger_{x\mu} = L^\dagger_{x\mu} \Omega^L_{x\mu}$ since $\Omega^\dagger = -\Omega$.
+Changing the four links of the plaquette one at a time, and moving each $\Omega$ out to
+$x$ along the plaquette,
+
+$$
+  \delta P^L_{x,\mu\nu} =
+  - \Omega^L_{x\mu} P^L_{x,\mu\nu}
+  - L_{x\mu} \Omega^L_{x+\mu,\nu} L^\dagger_{x\mu} P^L_{x,\mu\nu}
+  + P^L_{x,\mu\nu} L_{x\nu} \Omega^L_{x+\nu,\mu} L^\dagger_{x\nu}
+  + P^L_{x,\mu\nu} \Omega^L_{x\nu}
+$$
+
+This is exact to first order in $\epsilon$. In the trace, the cyclic property moves
+every $\Omega$ to the same side of $P$, and the terms pair into covariant derivatives,
+$\nabla^L_\nu Y_x = L_{x\nu} Y_{x+\nu} L^\dagger_{x\nu} - Y_x$:
+
+$$
+  \delta \frac 12 \mathrm{Tr}\, P^L_{x,\mu\nu} = \frac 12 \mathrm{Tr} (X_{x,\mu\nu} P^L_{x,\mu\nu}), \\
+  X_{x,\mu\nu} = \Omega^L_{x\nu} - \Omega^L_{x\mu}
+    + L_{x\nu} \Omega^L_{x+\nu,\mu} L^\dagger_{x\nu}
+    - L_{x\mu} \Omega^L_{x+\mu,\nu} L^\dagger_{x\mu}
+  = \nabla^L_\nu \Omega^L_{x\mu} - \nabla^L_\mu \Omega^L_{x\nu}
+$$
+
+$\Omega$ is the translation of the links, built from $\mathrm{Im}\, P$. For quaternions
+the imaginary part is traceless, and transporting does not change a trace,
+$\mathrm{Tr}(L Y L^\dagger) = \mathrm{Tr}\, Y$, so $X$ is traceless. $P^L_{x,\mu\nu}$ is a
+quaternion, $P^L_{x,\mu\nu} = \frac 12 I \mathrm{Tr}\, P^L_{x,\mu\nu} + \mathrm{Im}\, P^L_{x,\mu\nu}$,
+and the real part drops out of the trace:
+
+$$
+  \delta \frac 12 \mathrm{Tr}\, P^L_{x,\mu\nu} = \frac 12 \mathrm{Tr} (X_{x,\mu\nu} \mathrm{Im}\, P^L_{x,\mu\nu})
+$$
+
+This is still exact to first order in $\epsilon$. $X$ is of the order of
+$\mathrm{Im}\, P$, so the trace changes only at second order. What remains is to write
+$X$ in terms of $\epsilon$ and the plaquettes. To leading order $\Omega^L_{x\mu}$ is
+$\epsilon_{x,\rho} \mathrm{Im}\, P^L_{x,\mu\rho}$ to leading order, since
+$\mathrm{Im}\, P^L_{x,\mu,-\rho} \approx -\mathrm{Im}\, P^L_{x,\mu\rho}$. Then,
+
+$$
+  X_{x,\mu\nu}
+  \approx \nabla^L_\nu (\epsilon_{x,\rho} \mathrm{Im}\, P^L_{x,\mu\rho})
+        - \nabla^L_\mu (\epsilon_{x,\rho} \mathrm{Im}\, P^L_{x,\nu\rho}) \\
+  \approx (\partial_\nu \epsilon_{x,\rho}) \mathrm{Im}\, P^L_{x,\mu\rho}
+        - (\partial_\mu \epsilon_{x,\rho}) \mathrm{Im}\, P^L_{x,\nu\rho}
+        + \epsilon_{x,\rho} \left (
+          \nabla^L_\nu \mathrm{Im}\, P^L_{x,\mu\rho} - \nabla^L_\mu \mathrm{Im}\, P^L_{x,\nu\rho}
+        \right )
+$$
+
+In the last bracket we can use the Bianchi identity. This comes from the fact that
+multiplying all the plaquettes in a cube cancels out to $1$, with plaquettes going in 
+both directions at each link. We take derivative of this $1$ and collect each two
+facing plaquettes into a derivative to get
+
+$$
+  \nabla^L_\nu P^L_{x,\rho\mu} + \nabla^L_\mu P^L_{x,\nu\rho} + \nabla^L_\rho P^L_{x,\mu\nu} = 0
+$$
+
+So the last bracket is $\nabla^L_\rho \mathrm{Im}\, P^L_{x,\mu\nu}$, and
+
+$$
+  X_{x,\mu\nu} \approx
+  \epsilon_{x,\rho} \nabla^L_\rho \mathrm{Im}\, P^L_{x,\mu\nu}
+  + (\partial_\mu \epsilon_{x,\rho}) \mathrm{Im}\, P^L_{x,\rho\nu}
+  + (\partial_\nu \epsilon_{x,\rho}) \mathrm{Im}\, P^L_{x,\mu\rho}
+$$
+
+The first term moves the plaquette by $\epsilon$. The transport in $\nabla$ only adds a
+rotation. The other two mix the indexes. Setting $P = 1$ next to $\Omega$ in
+$\delta P$ also shows that $X$ is the first-order change of $\mathrm{Im}\, P$ itself,
+$\delta\, \mathrm{Im}\, P^L_{x,\mu\nu} \approx X_{x,\mu\nu}$; we use this for the
+contracted term below. In the trace, where the transports in $\nabla^L_\rho$ cancel,
+
+$$
+  \delta \frac 12 \mathrm{Tr}\, P^L_{x,\mu\nu} \approx
+  \epsilon_{x,\rho} \partial_\rho \frac 14 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,\mu\nu} \mathrm{Im}\, P^L_{x,\mu\nu})
+  + (\partial_\mu \epsilon_{x,\rho}) \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,\rho\nu} \mathrm{Im}\, P^L_{x,\mu\nu})
+  + (\partial_\nu \epsilon_{x,\rho}) \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,\mu\rho} \mathrm{Im}\, P^L_{x,\mu\nu})
+$$
+
+The usual gauge action takes the trace of the plaquette, which fixes the rotation, and
+sums over the directions, which does not fix the translation:
+
+$$
+  S_W = \sum_x \sum_{\mu<\nu} \left ( 1 - \frac 12 \mathrm{Tr}\, P^L_{x,\mu\nu} \right )
+$$
+
+
+The two index-mixing terms are equal after swapping $\mu$ and $\nu$, since
+$\mathrm{Im}\, P_{\nu\mu} = -\mathrm{Im}\, P_{\mu\nu}$. Summed over the planes,
+
+$$
+  \delta S_W \approx -\sum_x \left [
+  \epsilon_{x,\rho} \partial_\rho \sum_{\mu<\nu}
+    \frac 14 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,\mu\nu} \mathrm{Im}\, P^L_{x,\mu\nu})
+  + \frac 12 (\partial_\mu \epsilon_{x,\rho})
+    \mathrm{Tr}(\mathrm{Im}\, P^L_{x,\rho\nu} \mathrm{Im}\, P^L_{x,\mu\nu})
+  \right ]
+$$
+
+with $\mu$, $\nu$ and $\rho$ summed in the last term. For a constant $\epsilon$ the last
+term vanishes and the first sums to zero over the lattice, so $S_W$ has the global
+translation symmetry. For a local $\epsilon$ neither does.
+
+
+**Raising the indexes.** $F$ changes the opposite way. From its translation rule, to
+order $a$ (in a rotation invariant combination $\Phi$ reduces to $\epsilon \partial F$),
+
+$$
+  \delta F^\mu_{x,a} = -(\partial_\rho \epsilon_{x,\mu}) F^\rho_{x,a} +
+    \epsilon_{x,\rho} \partial_\rho F^\mu_{x,a},
+$$
+
+so an upper index picks up $-\partial_\rho \epsilon_\mu$. When an upper index is
+contracted with a lower one, the two cancel: for $X_\mu Y^\mu$,
+$(\partial_\mu \epsilon_\rho) X_\rho Y^\mu - X_\mu (\partial_\rho \epsilon_\mu) Y^\rho = 0$
+after relabelling. So we raise the indexes with the inverse metric
+
+$$
+  g^{\mu\nu}_x = F^\mu_{x,a} F^\nu_{x,a}, \qquad
+  \mathrm{Im}\, P^{L,\mu\nu}_x = g^{\mu\rho}_x g^{\nu\sigma}_x \, \mathrm{Im}\, P^L_{x,\rho\sigma},
+$$
+
+and the square
+
+$$
+  s^L_x = \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^{L,\mu\nu}_x \mathrm{Im}\, P^{L\dagger}_{x,\mu\nu})
+  = \sum_{a,b} \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,ab} \mathrm{Im}\, P^{L\dagger}_{x,ab}), \qquad
+  \mathrm{Im}\, P^L_{x,ab} = F^\mu_{x,a} F^\nu_{x,b} \, \mathrm{Im}\, P^L_{x,\mu\nu}
+$$
+
+is moved like a scalar, $\delta s^L_x = \epsilon_{x,\rho} \partial_\rho s^L_x$.
+
+**The measure.** A scalar is not yet enough. Summing by parts (exact for the
+symmetric difference on a periodic lattice),
+
+$$
+  \sum_x \epsilon_{x,\rho} \partial_\rho s_x = -\sum_x (\partial_\rho \epsilon_{x,\rho}) s_x,
+$$
+
+which vanishes only for translations with $\partial_\rho \epsilon_\rho = 0$, those that do
+not change the volume. We need a weight $w_x$ with
+$\delta w_x = \partial_\rho (\epsilon_{x,\rho} w_x)$. Then
+$\delta (w_x s_x) = \partial_\rho (\epsilon_{x,\rho} w_x s_x)$ to order $a$, which sums to
+zero.
+
+The determinant of the frame is such a weight. With $F_x$ the $4\times4$ matrix
+$F^\mu_{x,a}$, the rule above reads $\delta F_x = -J F_x + \epsilon_\rho \partial_\rho F_x$
+with $J_{\mu\rho} = \partial_\rho \epsilon_\mu$, so
+
+$$
+  \delta \det F_x = \det F_x \, \mathrm{tr}(F_x^{-1} \delta F_x)
+  = -(\partial_\mu \epsilon_{x,\mu}) \det F_x + \epsilon_{x,\rho} \partial_\rho \det F_x
+$$
+
+$\det F_x$ is rotation invariant, so the rotation part of $\Phi$ drops out here.
+
+We can fix the extra $-$ sign in the $\partial\epsilon$ by using the inverse,
+
+$$
+  \delta \frac {1}{\det F_x} =
+  (\partial_\mu \epsilon_{x,\mu}) \frac {1}{\det F_x} + \epsilon_{x,\rho} \partial_\rho \frac {1}{\det F_x} = \partial_\rho \left ( \epsilon_{x,\rho} \frac {1}{\det F_x} \right )
+$$
+
+This means
+
+$$
+  S_\beta = \beta \sum_x \left | \frac {1}{\det F_x} \right | \left ( s^L_x + s^R_x \right ),
+$$
+
+exactly invariant under rotations and invariant to order $a$ under translations. The
+absolute value fixes the orientation; its sign does not change under a small
+translation.
+
+At this point it is convenient to define new field:
+
+$$
+  E_{x,\mu,a} F^\nu_{x,a} = \delta^\nu_\mu, \qquad E_{x,\mu} = E_{x,\mu,a} \sigma_a,
+$$
+
+This is purely a representation of $F$. With this definition,
+
+$$
+  S_\beta = \beta \sum_x \left | \det E_x \right | \left ( s^L_x + s^R_x \right )
+$$
+
+The field $E$ will in fact be more useful than $F$ as long as we are only simulating the 
+gauge fields
+
+
+### Plaquette of translations
+
+A second plaquette term constructed from $F$, or $E$ exists and describes how the 
+plaquette sides
+fail to close a square. This is absent in general relativity without spinors. A large 
+coupling reduces the theory to standard gravity by forcing the plaquette to close.
+
+The sides of the plaquette are the frame $E$, 
+which rotates like $F$, $E_{x,\mu} \to \Lambda_{L,x} E_{x,\mu} \Lambda^\dagger_{R,x}$.
+Walking along $\mu$ then $\nu$, and along $\nu$ then $\mu$, with each side transported
+back to $x$, the difference is the torsion
+
+$$
+  T_{x,\mu\nu} = E_{x,\mu} + L_{x\mu} E_{x+\mu,\nu} R^\dagger_{x\mu}
+               - E_{x,\nu} - L_{x\nu} E_{x+\nu,\mu} R^\dagger_{x\nu}
+$$
+
+It rotates like $E_{x,\mu}$. With internal indexes,
+$T_{x,ab} = F^\mu_{x,a} F^\nu_{x,b} T_{x,\mu\nu}$, the term is
+
+$$
+  S_T = \gamma \sum_x |\det E_x| \frac 12 \mathrm{Tr}(T_{x,ab} T^\dagger_{x,ab})
+$$
+
+
+### The Einstein Hilbert action
+
+There is another option, though. We can contract the plaquette with the something
+derived from the $F$ field.
+
+Contracting with $\epsilon^{\mu\nu\rho\sigma}$ needs no metric and no volume, if all
+four indexes are lower. The frame gives an area element at $x$:
+$\mathrm{Im}(E_{x,\mu} E^\dagger_{x,\nu})$ rotates with $\Lambda_{L,x}$, like
+$\mathrm{Im}\, P^L$, and $\mathrm{Im}(E^\dagger_{x,\mu} E_{x,\nu})$ with $\Lambda_{R,x}$,
+like $\mathrm{Im}\, P^R$. The term is
+
+$$
+  S_\kappa = \frac \kappa 2 \sum_x \epsilon^{\mu\nu\rho\sigma} \left [
+    -\frac 12 \mathrm{Tr}(\mathrm{Im}(E_{x,\mu} E^\dagger_{x,\nu}) \mathrm{Im}\, P^{L\dagger}_{x,\rho\sigma}) +
+    \frac 12 \mathrm{Tr}(\mathrm{Im}(E^\dagger_{x,\mu} E_{x,\nu}) \mathrm{Im}\, P^{R\dagger}_{x,\rho\sigma})
+  \right ]
+$$
+
+This is first order in $R$ and maps to the Einstein Hilbert action, the usual continuum
+gravity action.
+
+### The Cosmological Constant
+
+The volume is invariant on its own. In the measure we found that $\delta \det E_x$ is a
+total difference, which sums to zero, so
+
+$$
+  S_\lambda = \lambda \sum_x \left | \det E_x \right |
+$$
+
+is invariant under rotations exactly and under translations to order $a$.
+
+So all together we have 4 action terms and 4 couplings,
+
+| lattice term | coupling | continuum analogue |
+|-------------------|---------|-------|
+| $\epsilon^{\mu\nu\rho\sigma} \frac 12 \mathrm{Tr}(\mathrm{Im}(E_\mu E^\dagger_\nu) \mathrm{Im}\, P^{L\dagger}_{\rho\sigma})$, and $R$ | $\kappa$ | $R$ |
+| $\lvert \det E_x \rvert \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,ab} \mathrm{Im}\, P^{L\dagger}_{x,ab} + \mathrm{Im}\, P^R_{x,ab} \mathrm{Im}\, P^{R\dagger}_{x,ab})$ | $\beta$ | $R^2$ |
+| $\lvert \det E_x \rvert \frac 12 \mathrm{Tr}(T_{x,ab} T^\dagger_{x,ab})$ | $\gamma$ | Torsion penalty |
+| $\lvert \det E_x \rvert$ | $\lambda$ | Cosmological constant |
+
+
+
+
+
