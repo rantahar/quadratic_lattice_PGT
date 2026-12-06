@@ -10,3 +10,4 @@ version = "0.1.0"
 [dependencies]
 rust = ">=1.100.0,<1.101"
 c-compiler = ">=2.0.0,<3"
+binutils = ">=2.46.1,<3"
