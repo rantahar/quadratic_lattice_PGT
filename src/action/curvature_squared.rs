@@ -17,15 +17,16 @@ use crate::chiral::{ChiralField, Chirality};
 use crate::lattice::{DIM, Dir, Site};
 use crate::action::sites_touching;
 use crate::link_variable::Quat;
-use crate::rotation::{plaquette, plaquette_derivative};
+use crate::rotation::{im_plaquette, plaquette_derivative};
 use crate::vielbein::{EField, Tensor, det, inverse, raised_gradient, raised_norm_squared, weighted_norm_e_derivative};
 
-/// The tensor Im P_{x,mu nu} of all plaquettes at x.
+/// The tensor Im P_{x,mu nu} of all plaquettes at x (zero for plaquettes
+/// that vanish at the open boundary).
 pub fn im_plaquettes(u: &crate::link_variable::Su2Field, x: Site) -> Tensor<3> {
     let mut im_p = [[Vector3::zeros(); DIM]; DIM];
     for m in 0..DIM {
         for n in m + 1..DIM {
-            im_p[m][n] = plaquette(u, x, Dir(m), Dir(n)).imag();
+            im_p[m][n] = im_plaquette(u, x, Dir(m), Dir(n));
             im_p[n][m] = -im_p[m][n];
         }
     }
@@ -85,7 +86,7 @@ mod tests {
 
     #[test]
     fn identity_links_give_zero() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let l = LField::new(Su2Field::filled(&lat, Su2::identity()));
         assert_eq!(curvature_squared(&l, &basis_frame(&lat), 1.0), 0.0);
     }
@@ -93,7 +94,7 @@ mod tests {
     #[test]
     fn basis_frame_gives_plain_plaquette_sum() {
         // F = 1, det E = 1: the term is sum over ordered pairs of |Im P|^2.
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(7);
         let (l, _, _) = random_fields(&lat, &mut rng);
         let e = basis_frame(&lat);
@@ -101,7 +102,7 @@ mod tests {
         let mut expected = 0.0;
         for m in Dir::ALL {
             for n in Dir::ALL {
-                expected += plaquette(&l, x, m, n).imag().norm_squared();
+                expected += crate::rotation::plaquette(&l, x, m, n).imag().norm_squared();
             }
         }
         assert_relative_eq!(curvature_squared_at(&l, &e, x, 1.0), expected, epsilon = 1e-12);
@@ -109,7 +110,7 @@ mod tests {
 
     #[test]
     fn curvature_squared_is_rotation_invariant() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(8);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let (l2, r2, e2) = rotate(&l, &r, &e, &mut rng);
@@ -120,7 +121,7 @@ mod tests {
     #[test]
     fn forces_match_finite_difference() {
         use crate::action::testing::{fd_e, fd_rotation};
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(17);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let beta = 0.7;

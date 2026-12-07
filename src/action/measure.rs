@@ -45,21 +45,21 @@ mod tests {
 
     #[test]
     fn unit_frame_gives_zero() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         assert_relative_eq!(measure(&basis_frame(&lat)), 0.0);
     }
 
     #[test]
     fn scaled_frame_gives_log_of_volume() {
         // E = 2 * basis: det = 16 on each of 36 sites.
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let e = EField::from_fn(&lat, |x, m| basis_frame(&lat)[(x, m)] * 2.0);
         assert_relative_eq!(measure(&e), 36.0 * POWER * 16.0_f64.ln(), max_relative = 1e-12);
     }
 
     #[test]
     fn measure_is_rotation_invariant() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(26);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let (_, _, e2) = rotate(&l, &r, &e, &mut rng);
@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn force_e_matches_finite_difference() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(27);
         let (_, _, e) = random_fields(&lat, &mut rng);
         for i in 0..8 {

@@ -4,19 +4,36 @@
 //! fields tagged with their chirality. Quantities that are the same for both
 //! work on the underlying [`Su2Field`]; quantities that differ are traits
 //! implemented for the chirality tags.
+//!
+//! With the open boundary, plaquettes that touch the ghost slice count as
+//! zero ([`plaquette_vanishes`]); the action uses them through
+//! [`im_plaquette`] and [`plaquette_derivative`].
 
 use std::sync::Arc;
 
+use nalgebra::Vector3;
 use rand::Rng;
 
 use crate::chiral::ChiralField;
-use crate::lattice::{Dir, Lattice, Site};
+use crate::lattice::{Boundary, Dir, Lattice, Site};
 use crate::link_variable::{Quat, Su2, Su2Field, update};
 
 /// Plaquette U_pq(x) = U_p(x) U_q(x+p) U_p(x+q)† U_q(x)† of an SU(2) field.
 pub fn plaquette(u: &Su2Field, x: Site, p: Dir, q: Dir) -> Su2 {
     let lat = u.lattice();
     u[(x, p)] * u[(lat.up(x, p), q)] * u[(lat.up(x, q), p)].inverse() * u[(x, q)].inverse()
+}
+
+/// Whether the plaquette (p, q) at x counts as zero: with the open boundary,
+/// when it contains a frozen link of the ghost slice.
+pub fn plaquette_vanishes(lat: &Lattice, x: Site, p: Dir, q: Dir) -> bool {
+    lat.boundary() == Boundary::Open
+        && (lat.is_frozen(x, p) || lat.is_frozen(lat.up(x, p), q) || lat.is_frozen(lat.up(x, q), p) || lat.is_frozen(x, q))
+}
+
+/// Im P_pq(x), zero for a plaquette that vanishes at the open boundary.
+pub fn im_plaquette(u: &Su2Field, x: Site, p: Dir, q: Dir) -> Vector3<f64> {
+    if plaquette_vanishes(u.lattice(), x, p, q) { Vector3::zeros() } else { plaquette(u, x, p, q).imag() }
 }
 
 /// Derivatives of the plaquette P_pq(y) with respect to the link (x, m) of
@@ -27,9 +44,12 @@ pub fn plaquette(u: &Su2Field, x: Site, p: Dir, q: Dir) -> Su2 {
 /// is the product of the path up to where g sits: before U, or after U† for
 /// a link traversed backwards (where g† = 1 - e_k t/2 + ...). The derivative
 /// of exp(t e_k) is the pure quaternion e_k/2. Zero if the plaquette does not
-/// contain the link.
+/// contain the link, or vanishes at the open boundary.
 pub fn plaquette_derivative(u: &Su2Field, y: Site, p: Dir, q: Dir, x: Site, m: Dir) -> [Quat; 3] {
     let lat = u.lattice();
+    if plaquette_vanishes(lat, y, p, q) {
+        return [Quat::new(0.0, 0.0, 0.0, 0.0); 3];
+    }
     let path = [(y, p, false), (lat.up(y, p), q, false), (lat.up(y, q), p, true), (y, q, true)];
     let factor = |(s, d, back): (Site, Dir, bool)| {
         let v = *u[(s, d)].quaternion();
@@ -55,11 +75,12 @@ pub fn plaquette_derivative(u: &Su2Field, y: Site, p: Dir, q: Dir, x: Site, m: D
 
 /// Polyakov loop in direction m: 1/2 Tr of the product of the links around
 /// the torus in direction m, averaged over the starting sites with
-/// coordinate m equal to 0. It is the rotation picked up going around the
-/// torus, 1 for no rotation.
+/// coordinate m equal to 0, off the ghost slice. It is the rotation picked
+/// up going around the torus, 1 for no rotation. With a ghost slice, the
+/// loop in direction 0 is the T links from slice 0 to the ghost slice.
 pub fn polyakov(u: &Su2Field, m: Dir) -> f64 {
     let lat = u.lattice();
-    let starts: Vec<Site> = lat.sites().filter(|&x| lat.coords(x)[m.0] == 0).collect();
+    let starts: Vec<Site> = lat.sites().filter(|&x| lat.coords(x)[m.0] == 0 && !lat.is_ghost(x)).collect();
     let mut sum = 0.0;
     for &x0 in &starts {
         let mut hol = Su2::identity();
@@ -79,9 +100,12 @@ pub fn identity<C>(lattice: &Arc<Lattice>) -> ChiralField<C> {
 }
 
 /// Random L or R configuration: each link is the identity moved by one random
-/// step of size `eps`.
+/// step of size `eps`. Frozen boundary links are the identity.
 pub fn random<C, R: Rng + ?Sized>(lattice: &Arc<Lattice>, rng: &mut R, eps: f64) -> ChiralField<C> {
-    ChiralField::new(Su2Field::from_fn(lattice, |_, _| update(Su2::identity(), rng, eps)))
+    ChiralField::new(Su2Field::from_fn(lattice, |x, m| {
+        let u = update(Su2::identity(), rng, eps);
+        if lattice.is_frozen(x, m) { Su2::identity() } else { u }
+    }))
 }
 
 #[cfg(test)]
@@ -97,7 +121,7 @@ mod tests {
         use crate::link_variable::LinkVariable;
         use rand::SeedableRng;
         use rand::rngs::StdRng;
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(14);
         let u: Su2Field = Su2Field::from_fn(&lat, |_, _| update(Su2::identity(), &mut rng, 1.0));
         let y = lat.index([1, 0, 2, 1]);
@@ -121,7 +145,7 @@ mod tests {
 
     #[test]
     fn polyakov_of_identity_is_one() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let u = Su2Field::filled(&lat, Su2::identity());
         for m in Dir::ALL {
             assert_relative_eq!(polyakov(&u, m), 1.0);
@@ -132,7 +156,7 @@ mod tests {
     fn polyakov_of_constant_rotation_is_cos_of_total_angle() {
         // Every link a rotation by angle 0.3 about one axis: the loop of
         // extent 3 is the half angle 3 * 0.15 in 1/2 Tr.
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let q = Su2::from_scaled_axis(Vector3::new(0.0, 0.0, 0.3));
         let u = Su2Field::filled(&lat, q);
         assert_relative_eq!(polyakov(&u, Dir(0)), (3.0 * 0.15_f64).cos(), epsilon = 1e-12);

@@ -15,6 +15,18 @@
 //! [`forced_trajectory`] with random momenta (a hot start) and
 //! [`descent_trajectory`] starting from zero momenta, which moves downhill in
 //! the action (a cold start).
+//!
+//! Frozen boundary links have zero momentum and force and never move.
+//!
+//! [`adaptive_trajectory`] adapts the step size to the force along the
+//! trajectory, for thermalization while the stiffness of the fields changes.
+//! The step follows the recursion of the reversible adaptive leapfrog: with
+//! f = sum |F|^2 at each kick, s -> f^2 / s (a reflection in ln s, so s stays
+//! positive) and eps -> eps s_old / s_new.
+//! The recursion is reversible inside a trajectory when the final s and eps
+//! are carried back, but a new trajectory restarts from s = f, so the
+//! adaptive trajectory is not exact HMC. It is meant for thermalization,
+//! followed by fixed-step [`trajectory`] runs.
 
 use nalgebra::Vector3;
 use rand::Rng;
@@ -22,7 +34,7 @@ use rand_distr::{Distribution, StandardNormal};
 
 use crate::action::Action;
 use crate::chiral::{LField, RField};
-use crate::lattice::{Dir, LinkField};
+use crate::lattice::{Dir, LinkField, Site};
 use crate::link_variable::{LinkVariable, Quat};
 use crate::metropolis::accept;
 use crate::vielbein::EField;
@@ -40,13 +52,20 @@ pub struct Momenta {
 
 impl Momenta {
     /// Momenta with independent standard Gaussian components, on the lattice
-    /// of `e`.
+    /// of `e`. Zero on frozen boundary links.
     pub fn gaussian<R: Rng + ?Sized>(e: &EField, rng: &mut R) -> Self {
         let lat = e.lattice();
         let mut g = || -> f64 { StandardNormal.sample(rng) };
-        let l = LinkField::from_fn(lat, |_, _| Vector3::new(g(), g(), g()));
-        let r = LinkField::from_fn(lat, |_, _| Vector3::new(g(), g(), g()));
-        let e = LinkField::from_fn(lat, |_, _| Quat::new(g(), g(), g(), g()));
+        let mut l = LinkField::from_fn(lat, |_, _| Vector3::new(g(), g(), g()));
+        let mut r = LinkField::from_fn(lat, |_, _| Vector3::new(g(), g(), g()));
+        let mut e = LinkField::from_fn(lat, |_, _| Quat::new(g(), g(), g(), g()));
+        for x in (0..lat.volume()).map(Site) {
+            for m in Dir::ALL.into_iter().filter(|&m| lat.is_frozen(x, m)) {
+                l[(x, m)] = Vector3::zeros();
+                r[(x, m)] = Vector3::zeros();
+                e[(x, m)] = Quat::new(0.0, 0.0, 0.0, 0.0);
+            }
+        }
         Self { l, r, e }
     }
 
@@ -85,23 +104,52 @@ impl Momenta {
     }
 }
 
-/// Momentum step p -> p - h F, with all forces at the current fields.
-fn kick(action: &Action, l: &LField, r: &RField, e: &EField, p: &mut Momenta, h: f64) {
-    let (fl, fr, fe) = (action.force_l(l, r, e), action.force_r(l, r, e), action.force_e(l, r, e));
-    for x in e.lattice().sites() {
-        for m in Dir::ALL {
-            p.l[(x, m)] -= fl[(x, m)] * h;
-            p.r[(x, m)] -= fr[(x, m)] * h;
-            p.e[(x, m)] -= fe[(x, m)] * h;
+/// Forces on L, R and E at the current fields.
+struct Forces {
+    l: LinkField<Vector3<f64>>,
+    r: LinkField<Vector3<f64>>,
+    e: LinkField<Quat>,
+}
+
+impl Forces {
+    /// Computes all forces.
+    fn new(action: &Action, l: &LField, r: &RField, e: &EField) -> Self {
+        Self { l: action.force_l(l, r, e), r: action.force_r(l, r, e), e: action.force_e(l, r, e) }
+    }
+
+    /// Sum of |F|^2 over all links and fields; frozen links have zero force.
+    fn norm_squared(&self) -> f64 {
+        let mut sum = 0.0;
+        for x in self.e.lattice().sites() {
+            for m in Dir::ALL {
+                sum += self.l[(x, m)].norm_squared() + self.r[(x, m)].norm_squared() + self.e[(x, m)].norm_squared();
+            }
+        }
+        sum
+    }
+
+    /// Momentum step p -> p - h F.
+    fn kick(&self, p: &mut Momenta, h: f64) {
+        for x in self.e.lattice().sites() {
+            for m in Dir::ALL {
+                p.l[(x, m)] -= self.l[(x, m)] * h;
+                p.r[(x, m)] -= self.r[(x, m)] * h;
+                p.e[(x, m)] -= self.e[(x, m)] * h;
+            }
         }
     }
 }
 
-/// Field step U -> exp(h p) U, E -> E + h p_E.
+/// Momentum step p -> p - h F, with all forces at the current fields.
+fn kick(action: &Action, l: &LField, r: &RField, e: &EField, p: &mut Momenta, h: f64) {
+    Forces::new(action, l, r, e).kick(p, h);
+}
+
+/// Field step U -> exp(h p) U, E -> E + h p_E, skipping frozen boundary links.
 fn drift(l: &mut LField, r: &mut RField, e: &mut EField, p: &Momenta, h: f64) {
     let lat = e.lattice().clone();
     for x in lat.sites() {
-        for m in Dir::ALL {
+        for m in Dir::ALL.into_iter().filter(|&m| !lat.is_frozen(x, m)) {
             l[(x, m)] = l[(x, m)].step(&(p.l[(x, m)] * h));
             r[(x, m)] = r[(x, m)].step(&(p.r[(x, m)] * h));
             e[(x, m)] += p.e[(x, m)] * h;
@@ -131,6 +179,70 @@ fn integrate(
     let h0 = p.kinetic() + action.total(l, r, e);
     leapfrog(action, l, r, e, &mut p, n_steps, dt);
     p.kinetic() + action.total(l, r, e) - h0
+}
+
+/// State of the adaptive step: the step size and the force scale s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct StepState {
+    eps: f64,
+    s: f64,
+}
+
+/// Adaptive leapfrog of `n_steps` steps from the step state `st`. Each step
+/// is a half drift, a half kick, the step update (eps -> eps s / s',
+/// s' = f^2 / s with f = sum |F|^2 at the kick point), a half kick and a
+/// half drift with the new step. Returns the final step state and the total
+/// integration time, or `None` (fields and momenta then partially updated)
+/// if s becomes zero or non-finite, which happens only when the force does.
+#[allow(clippy::too_many_arguments)]
+fn adaptive_leapfrog(
+    action: &Action, l: &mut LField, r: &mut RField, e: &mut EField, p: &mut Momenta, n_steps: usize,
+    mut st: StepState,
+) -> Option<(StepState, f64)> {
+    let mut time = 0.0;
+    for _ in 0..n_steps {
+        drift(l, r, e, p, st.eps / 2.0);
+        time += st.eps / 2.0;
+        let forces = Forces::new(action, l, r, e);
+        forces.kick(p, st.eps / 2.0);
+        let f = forces.norm_squared();
+        let s_new = f * f / st.s;
+        if s_new <= 0.0 || !s_new.is_finite() {
+            return None;
+        }
+        st = StepState { eps: st.eps * st.s / s_new, s: s_new };
+        forces.kick(p, st.eps / 2.0);
+        drift(l, r, e, p, st.eps / 2.0);
+        time += st.eps / 2.0;
+    }
+    Some((st, time))
+}
+
+/// One HMC trajectory with the adaptive step size, for thermalization: draws
+/// momenta, integrates `n_steps` adaptive steps starting from step `eps0`
+/// and s = sum |F|^2 at the start, and accepts with probability
+/// min(1, exp(-Delta H)), restoring the old fields on rejection. Not exact
+/// HMC (see the module doc). Returns whether it was accepted, Delta H and
+/// the mean step (trajectory length / `n_steps`). If s becomes zero or
+/// non-finite the trajectory is rejected with Delta H = infinity and mean step `eps0`.
+#[allow(clippy::too_many_arguments)]
+pub fn adaptive_trajectory<R: Rng + ?Sized>(
+    action: &Action, l: &mut LField, r: &mut RField, e: &mut EField, n_steps: usize, eps0: f64, rng: &mut R,
+) -> (bool, f64, f64) {
+    let (l0, r0, e0) = (l.clone(), r.clone(), e.clone());
+    let mut p = Momenta::gaussian(e, rng);
+    let h0 = p.kinetic() + action.total(l, r, e);
+    let start = StepState { eps: eps0, s: Forces::new(action, l, r, e).norm_squared() };
+    let Some((_, time)) = adaptive_leapfrog(action, l, r, e, &mut p, n_steps, start) else {
+        (*l, *r, *e) = (l0, r0, e0);
+        return (false, f64::INFINITY, eps0);
+    };
+    let delta_h = p.kinetic() + action.total(l, r, e) - h0;
+    let accepted = accept(delta_h, rng);
+    if !accepted {
+        (*l, *r, *e) = (l0, r0, e0);
+    }
+    (accepted, delta_h, time / n_steps as f64)
 }
 
 /// One HMC trajectory of length `n_steps * dt`: draws momenta, integrates,
@@ -182,9 +294,38 @@ mod tests {
 
     const ACTION: Action = Action { beta: 1.0, kappa: 0.5, gamma: 1.0, lambda: 0.5 };
 
+    #[test]
+    fn trajectories_keep_frozen_links_and_move_the_others() {
+        use crate::lattice::{Boundary, Site};
+        for boundary in [Boundary::Open, Boundary::Unit] {
+            let mut rng = StdRng::seed_from_u64(31);
+            let lat = Arc::new(Lattice::new([3, 2, 3, 2], boundary));
+            let mut l = rotation::random(&lat, &mut rng, 0.3);
+            let mut r = rotation::random(&lat, &mut rng, 0.3);
+            let noise = vielbein::random(&lat, &mut rng, 0.1);
+            let flat = vielbein::flat(&lat);
+            let mut e = EField::from_fn(&lat, |x, m| {
+                if lat.is_frozen(x, m) { flat[(x, m)] } else { flat[(x, m)] + noise[(x, m)] }
+            });
+            let (l0, r0, e0) = (l.clone(), r.clone(), e.clone());
+            forced_trajectory(&ACTION, &mut l, &mut r, &mut e, 10, 0.02, &mut rng);
+            for x in (0..lat.volume()).map(Site) {
+                for m in Dir::ALL {
+                    let same = (l[(x, m)] == l0[(x, m)], r[(x, m)] == r0[(x, m)], e[(x, m)] == e0[(x, m)]);
+                    if lat.is_frozen(x, m) {
+                        assert_eq!(same, (true, true, true), "frozen link {x:?} {m:?} moved");
+                    } else {
+                        // Includes the ghost time link of the unit boundary.
+                        assert_eq!(same, (false, false, false), "link {x:?} {m:?} did not move");
+                    }
+                }
+            }
+        }
+    }
+
     /// Smooth fields: L, R near 1 and E near the basis frame.
     fn fields(rng: &mut StdRng) -> (LField, RField, EField) {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let l = rotation::random(&lat, rng, 0.3);
         let r = rotation::random(&lat, rng, 0.3);
         let noise = vielbein::random(&lat, rng, 0.1);
@@ -254,6 +395,50 @@ mod tests {
         let x = crate::lattice::Site(4);
         assert_eq!(l[(x, Dir(1))], l0[(x, Dir(1))]);
         assert_eq!(e[(x, Dir(2))], e0[(x, Dir(2))]);
+    }
+
+    #[test]
+    fn adaptive_leapfrog_is_reversible_with_carried_step_state() {
+        let mut rng = StdRng::seed_from_u64(40);
+        let (l0, r0, e0) = fields(&mut rng);
+        let p0 = Momenta::gaussian(&e0, &mut rng);
+        let (mut l, mut r, mut e, mut p) = (l0.clone(), r0.clone(), e0.clone(), p0.clone());
+        let start = StepState { eps: 0.02, s: Forces::new(&ACTION, &l, &r, &e).norm_squared() };
+        let (end, _) = adaptive_leapfrog(&ACTION, &mut l, &mut r, &mut e, &mut p, 5, start).unwrap();
+        assert_ne!(end.eps, start.eps, "step did not adapt");
+        p.negate();
+        let (back, _) = adaptive_leapfrog(&ACTION, &mut l, &mut r, &mut e, &mut p, 5, end).unwrap();
+        p.negate();
+        assert_relative_eq!(back.eps, start.eps, max_relative = 1e-9);
+        assert_relative_eq!(back.s, start.s, max_relative = 1e-9);
+        for x in l0.lattice().sites() {
+            for m in Dir::ALL {
+                assert_relative_eq!(l[(x, m)], l0[(x, m)], epsilon = 1e-10);
+                assert_relative_eq!(r[(x, m)], r0[(x, m)], epsilon = 1e-10);
+                assert_relative_eq!(e[(x, m)], e0[(x, m)], epsilon = 1e-10);
+                assert_relative_eq!(p.e[(x, m)], p0.e[(x, m)], epsilon = 1e-9);
+                assert_relative_eq!(p.l[(x, m)], p0.l[(x, m)], epsilon = 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn adaptive_step_shrinks_when_the_force_grows() {
+        // The step is normalized to the force at the start (eps s stays
+        // constant), so only growth of the force relative to s shrinks it.
+        // Starting with s at a quarter of the force mimics a force that has
+        // grown fourfold.
+        let mut rng = StdRng::seed_from_u64(41);
+        let (l, r, e) = fields(&mut rng);
+        let p = Momenta::gaussian(&e, &mut rng);
+        let f0 = Forces::new(&ACTION, &l, &r, &e).norm_squared();
+        let final_step = |s: f64| {
+            let (mut l, mut r, mut e, mut p) = (l.clone(), r.clone(), e.clone(), p.clone());
+            let st = StepState { eps: 0.01, s };
+            adaptive_leapfrog(&ACTION, &mut l, &mut r, &mut e, &mut p, 1, st).unwrap().0.eps
+        };
+        let (steady, grown) = (final_step(f0), final_step(f0 / 4.0));
+        assert!(grown < 0.5 * steady, "step {grown} after growth vs {steady}");
     }
 
     #[test]

@@ -3,7 +3,8 @@
 //! Each update proposes a new value for one link of L, R or E, computes the
 //! change of the action from [`Action::local`], the terms at the few sites
 //! that contain the link, and keeps the new value with probability
-//! min(1, exp(-Delta S)).
+//! min(1, exp(-Delta S)). Frozen boundary links are never changed: their
+//! update returns false.
 
 use rand::Rng;
 use rand_distr::{Distribution, StandardUniform};
@@ -38,6 +39,9 @@ fn keep_or_restore<T, R: Rng + ?Sized>(link: &mut T, old: T, delta_s: f64, rng: 
 pub fn update_l<R: Rng + ?Sized>(
     action: &Action, l: &mut LField, r: &RField, e: &EField, x: Site, m: Dir, eps: f64, rng: &mut R,
 ) -> bool {
+    if l.lattice().is_frozen(x, m) {
+        return false;
+    }
     let s_old = action.local(l, r, e, x, m);
     let old = l[(x, m)];
     l[(x, m)] = update(old, rng, eps);
@@ -51,6 +55,9 @@ pub fn update_l<R: Rng + ?Sized>(
 pub fn update_r<R: Rng + ?Sized>(
     action: &Action, l: &LField, r: &mut RField, e: &EField, x: Site, m: Dir, eps: f64, rng: &mut R,
 ) -> bool {
+    if r.lattice().is_frozen(x, m) {
+        return false;
+    }
     let s_old = action.local(l, r, e, x, m);
     let old = r[(x, m)];
     r[(x, m)] = update(old, rng, eps);
@@ -64,6 +71,9 @@ pub fn update_r<R: Rng + ?Sized>(
 pub fn update_e<R: Rng + ?Sized>(
     action: &Action, l: &LField, r: &RField, e: &mut EField, x: Site, m: Dir, eps: f64, rng: &mut R,
 ) -> bool {
+    if e.lattice().is_frozen(x, m) {
+        return false;
+    }
     let s_old = action.local(l, r, e, x, m);
     let old = e[(x, m)];
     e[(x, m)] = update(old, rng, eps);
@@ -83,8 +93,27 @@ mod tests {
     const ZERO: Action = Action { beta: 0.0, kappa: 0.0, gamma: 0.0, lambda: 0.0 };
     const ONE: Action = Action { beta: 1.0, kappa: 1.0, gamma: 1.0, lambda: 1.0 };
 
+    #[test]
+    fn frozen_links_are_never_updated() {
+        for boundary in [crate::lattice::Boundary::Open, crate::lattice::Boundary::Unit] {
+            let mut rng = StdRng::seed_from_u64(9);
+            let lat = Arc::new(Lattice::new([3, 2, 3, 2], boundary));
+            let (mut l, mut r) = (rotation::random(&lat, &mut rng, 0.5), rotation::random(&lat, &mut rng, 0.5));
+            let mut e = vielbein::flat(&lat);
+            let (l0, r0, e0) = (l.clone(), r.clone(), e.clone());
+            for x in (0..lat.volume()).map(Site) {
+                for m in Dir::ALL.into_iter().filter(|&m| lat.is_frozen(x, m)) {
+                    assert!(!update_l(&ONE, &mut l, &r, &e, x, m, 0.3, &mut rng));
+                    assert!(!update_r(&ONE, &l, &mut r, &e, x, m, 0.3, &mut rng));
+                    assert!(!update_e(&ONE, &l, &r, &mut e, x, m, 0.3, &mut rng));
+                    assert_eq!((l[(x, m)], r[(x, m)], e[(x, m)]), (l0[(x, m)], r0[(x, m)], e0[(x, m)]));
+                }
+            }
+        }
+    }
+
     fn fields(rng: &mut StdRng) -> (LField, RField, EField) {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let l = rotation::random(&lat, rng, 0.5);
         let r = rotation::random(&lat, rng, 0.5);
         let e = vielbein::random(&lat, rng, 1.0);

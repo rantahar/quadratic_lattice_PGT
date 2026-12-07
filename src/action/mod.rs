@@ -15,6 +15,9 @@
 //! enters only the site terms at x and at x - n for n != m. [`Action::local`]
 //! sums those, and its change equals the change of [`Action::total`] when
 //! that one link changes.
+//!
+//! With a ghost slice ([`crate::lattice::Boundary`]), the sums run over
+//! [`crate::lattice::Lattice::sites`] and the forces vanish on frozen links.
 
 use nalgebra::Vector3;
 
@@ -96,8 +99,13 @@ impl Action {
     }
 
     /// Force on every L link: dS/dt along U -> exp(t e_k) U, all terms.
+    /// Zero on frozen boundary links.
     pub fn force_l(&self, l: &LField, r: &RField, e: &EField) -> LinkField<Vector3<f64>> {
-        LinkField::par_from_fn(l.lattice(), |x, m| {
+        let lat = l.lattice();
+        LinkField::par_from_fn(lat, |x, m| {
+            if lat.is_frozen(x, m) {
+                return Vector3::zeros();
+            }
             curvature_squared::curvature_squared_force_rotation(l, e, x, m, self.beta)
                 + einstein_hilbert::gravity_force_rotation(l, e, x, m, self.kappa)
                 + torsion::torsion_force_l(l, r, e, x, m, self.gamma)
@@ -105,8 +113,13 @@ impl Action {
     }
 
     /// Force on every R link: dS/dt along U -> exp(t e_k) U, all terms.
+    /// Zero on frozen boundary links.
     pub fn force_r(&self, l: &LField, r: &RField, e: &EField) -> LinkField<Vector3<f64>> {
-        LinkField::par_from_fn(r.lattice(), |x, m| {
+        let lat = r.lattice();
+        LinkField::par_from_fn(lat, |x, m| {
+            if lat.is_frozen(x, m) {
+                return Vector3::zeros();
+            }
             curvature_squared::curvature_squared_force_rotation(r, e, x, m, self.beta)
                 + einstein_hilbert::gravity_force_rotation(r, e, x, m, self.kappa)
                 + torsion::torsion_force_r(l, r, e, x, m, self.gamma)
@@ -114,9 +127,13 @@ impl Action {
     }
 
     /// Force on every E link: dS/dE_{x,m,a} as a quaternion, all terms and
-    /// both chiralities.
+    /// both chiralities. Zero on frozen boundary links.
     pub fn force_e(&self, l: &LField, r: &RField, e: &EField) -> LinkField<Quat> {
-        LinkField::par_from_fn(e.lattice(), |x, m| {
+        let lat = e.lattice();
+        LinkField::par_from_fn(lat, |x, m| {
+            if lat.is_frozen(x, m) {
+                return Quat::new(0.0, 0.0, 0.0, 0.0);
+            }
             curvature_squared::curvature_squared_force_e(l, e, x, m, self.beta)
                 + curvature_squared::curvature_squared_force_e(r, e, x, m, self.beta)
                 + einstein_hilbert::gravity_force_e(l, e, x, m, self.kappa)
@@ -137,11 +154,13 @@ impl Action {
 }
 
 /// The sites whose terms contain the link (x, m): x and x - n for n != m,
-/// without repeats (a direction of extent 1 gives x - n = x).
+/// without repeats (a direction of extent 1 gives x - n = x), and only
+/// sites in the action (not the ghost slice of the open boundary).
 pub fn sites_touching(e: &EField, x: Site, m: Dir) -> Vec<Site> {
     let lat = e.lattice();
     let mut sites = vec![x];
     sites.extend(Dir::ALL.into_iter().filter(|&n| n != m).map(|n| lat.down(x, n)));
+    sites.retain(|&y| lat.in_action(y));
     sites.sort_by_key(|y| y.0);
     sites.dedup();
     sites
@@ -150,7 +169,7 @@ pub fn sites_touching(e: &EField, x: Site, m: Dir) -> Vec<Site> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lattice::Lattice;
+    use crate::lattice::{Boundary, Lattice};
     use crate::link_variable::update;
     use approx::assert_relative_eq;
     use rand::SeedableRng;
@@ -176,7 +195,7 @@ mod tests {
 
     #[test]
     fn total_is_sum_of_total_at() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(12);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let sum: f64 = lat.sites().map(|x| ACTION.total_at(&l, &r, &e, x)).sum();
@@ -185,7 +204,7 @@ mod tests {
 
     #[test]
     fn sites_touching_drops_repeats_on_extent_one() {
-        let lat = Arc::new(Lattice::new([3, 1, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 1, 3, 2], crate::lattice::Boundary::Periodic));
         let e = EField::filled(&lat, crate::link_variable::Quat::new(1.0, 0.0, 0.0, 0.0));
         let x = lat.index([1, 0, 1, 1]);
         assert_eq!(sites_touching(&e, x, Dir(0)).len(), 3);
@@ -194,7 +213,7 @@ mod tests {
 
     #[test]
     fn local_difference_matches_total_difference() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(13);
         let (mut l, mut r, mut e) = random_fields(&lat, &mut rng);
         for i in 0..12 {
@@ -206,6 +225,122 @@ mod tests {
             check_local_difference(&mut l, &mut r, &mut e, x, m, |l, _, _| l[(x, m)] = new_l);
             check_local_difference(&mut l, &mut r, &mut e, x, m, |_, r, _| r[(x, m)] = new_r);
             check_local_difference(&mut l, &mut r, &mut e, x, m, |_, _, e| e[(x, m)] = new_e);
+        }
+    }
+
+    /// Random L and R, and E near the flat frame so that every frame in the
+    /// action is invertible, on a [3, 2, 2, 2] lattice with a ghost slice.
+    fn boundary_fields(boundary: Boundary, rng: &mut StdRng) -> (LField, RField, EField) {
+        let lat = Arc::new(Lattice::new([3, 2, 2, 2], boundary));
+        let l = crate::rotation::random(&lat, rng, 0.5);
+        let r = crate::rotation::random(&lat, rng, 0.5);
+        let noise = crate::vielbein::random(&lat, rng, 0.3);
+        let flat = crate::vielbein::flat(&lat);
+        let e = EField::from_fn(&lat, |x, m| {
+            if lat.is_frozen(x, m) { flat[(x, m)] } else { flat[(x, m)] + noise[(x, m)] }
+        });
+        (l, r, e)
+    }
+
+    /// Dynamical links next to the ghost slice: all directions at a site of
+    /// t = T - 1 and of t = 0, and the ghost time link when it is dynamical.
+    fn boundary_links(lat: &Lattice) -> Vec<(Site, Dir)> {
+        let t = lat.size()[0];
+        let mut links = Vec::new();
+        for m in Dir::ALL {
+            links.push((lat.index([t - 1, 1, 0, 1]), m));
+            links.push((lat.index([0, 0, 1, 1]), m));
+        }
+        let ghost = lat.index([t, 1, 1, 0]);
+        if !lat.is_frozen(ghost, Dir(0)) {
+            links.push((ghost, Dir(0)));
+        }
+        links
+    }
+
+    #[test]
+    fn local_difference_matches_total_difference_at_boundaries() {
+        for boundary in [Boundary::Open, Boundary::Unit] {
+            let mut rng = StdRng::seed_from_u64(14);
+            let (mut l, mut r, mut e) = boundary_fields(boundary, &mut rng);
+            let lat = l.lattice().clone();
+            for (x, m) in boundary_links(&lat) {
+                let new_l = update(l[(x, m)], &mut rng, 0.3);
+                let new_r = update(r[(x, m)], &mut rng, 0.3);
+                let new_e = update(e[(x, m)], &mut rng, 0.3);
+                // Under the open boundary L and R on the time link into the
+                // ghost slice enter no term, so the change may be zero.
+                for which in 0..3 {
+                    let (local_old, total_old) = (ACTION.local(&l, &r, &e, x, m), ACTION.total(&l, &r, &e));
+                    match which {
+                        0 => l[(x, m)] = new_l,
+                        1 => r[(x, m)] = new_r,
+                        _ => e[(x, m)] = new_e,
+                    }
+                    let (local_new, total_new) = (ACTION.local(&l, &r, &e, x, m), ACTION.total(&l, &r, &e));
+                    assert_relative_eq!(
+                        local_new - local_old, total_new - total_old, epsilon = 1e-9 * total_old.abs().max(1.0)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn forces_match_finite_differences_at_boundaries() {
+        use crate::action::testing::{fd_e, fd_rotation};
+        for boundary in [Boundary::Open, Boundary::Unit] {
+            let mut rng = StdRng::seed_from_u64(15);
+            let (l, r, e) = boundary_fields(boundary, &mut rng);
+            let (fl, fr, fe) = (ACTION.force_l(&l, &r, &e), ACTION.force_r(&l, &r, &e), ACTION.force_e(&l, &r, &e));
+            for (x, m) in boundary_links(l.lattice()) {
+                for k in 0..3 {
+                    let fd = fd_rotation(&l, x, m, k, |l| ACTION.local(l, &r, &e, x, m));
+                    assert_relative_eq!(fl[(x, m)][k], fd, epsilon = 1e-5, max_relative = 1e-5);
+                    let fd = fd_rotation(&r, x, m, k, |r| ACTION.local(&l, r, &e, x, m));
+                    assert_relative_eq!(fr[(x, m)][k], fd, epsilon = 1e-5, max_relative = 1e-5);
+                }
+                for a in 0..4 {
+                    let fd = fd_e(&e, x, m, a, |e| ACTION.local(&l, &r, e, x, m));
+                    assert_relative_eq!(fe[(x, m)].coords[(a + 3) % 4], fd, epsilon = 1e-5, max_relative = 1e-5);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn forces_vanish_on_frozen_links() {
+        for boundary in [Boundary::Open, Boundary::Unit] {
+            let mut rng = StdRng::seed_from_u64(16);
+            let (l, r, e) = boundary_fields(boundary, &mut rng);
+            let lat = l.lattice().clone();
+            let (fl, fr, fe) = (ACTION.force_l(&l, &r, &e), ACTION.force_r(&l, &r, &e), ACTION.force_e(&l, &r, &e));
+            for x in (0..lat.volume()).map(Site) {
+                for m in Dir::ALL.into_iter().filter(|&m| lat.is_frozen(x, m)) {
+                    assert_eq!(fl[(x, m)].norm() + fr[(x, m)].norm() + fe[(x, m)].norm(), 0.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unit_configuration_with_unit_boundary() {
+        // Every plaquette is 1 and every torsion vanishes, also at the ghost
+        // sites, and |det E_x| = 1: only S_lambda = lambda * (sites) remains,
+        // with the ghost slice counted.
+        let lat = Arc::new(Lattice::new([3, 2, 2, 2], Boundary::Unit));
+        let (l, r, e) = (crate::rotation::identity(&lat), crate::rotation::identity(&lat), crate::vielbein::flat(&lat));
+        assert_eq!(lat.sites().count(), 32);
+        assert_relative_eq!(ACTION.total(&l, &r, &e), ACTION.lambda * 32.0, epsilon = 1e-12);
+        // No force on L and R; on E only the volume terms (S_lambda, S_measure).
+        let volume_only = Action { beta: 0.0, kappa: 0.0, gamma: 0.0, lambda: ACTION.lambda };
+        let (fl, fr) = (ACTION.force_l(&l, &r, &e), ACTION.force_r(&l, &r, &e));
+        let (fe, fv) = (ACTION.force_e(&l, &r, &e), volume_only.force_e(&l, &r, &e));
+        for x in (0..lat.volume()).map(Site) {
+            for m in Dir::ALL {
+                assert!(fl[(x, m)].norm() < 1e-12 && fr[(x, m)].norm() < 1e-12);
+                assert!((fe[(x, m)] - fv[(x, m)]).norm() < 1e-12);
+            }
         }
     }
 }

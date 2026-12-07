@@ -108,9 +108,13 @@ pub fn torsion_force_e(l: &LField, r: &RField, e: &EField, x: Site, m: Dir, gamm
             *gr += weight * g[m.0][n.0].dot(&basis(a).coords);
         }
     }
-    // Sites y = x - n: T_{y, n m} contains L_{y n} E_{x,m} R_{y n}†.
+    // Sites y = x - n: T_{y, n m} contains L_{y n} E_{x,m} R_{y n}†. The
+    // ghost sites of the open boundary are not in the action.
     for n in Dir::ALL.into_iter().filter(|&n| n != m) {
         let y = lat.down(x, n);
+        if !lat.in_action(y) {
+            continue;
+        }
         let g = raised_gradient(&inverse(e, y), &torsion_tensor(l, r, e, y));
         let weight = 4.0 * det(e, y).abs();
         let (lq, rq) = (*l[(y, n)].quaternion(), *r[(y, n)].quaternion());
@@ -134,7 +138,7 @@ mod tests {
 
     #[test]
     fn identity_links_and_constant_frame_give_zero() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let l = LField::new(Su2Field::filled(&lat, Su2::identity()));
         let r = RField::new(Su2Field::filled(&lat, Su2::identity()));
         assert_eq!(torsion(&l, &r, &basis_frame(&lat), 1.0), 0.0);
@@ -142,7 +146,7 @@ mod tests {
 
     #[test]
     fn torsion_plaquette_is_antisymmetric() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(9);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let t01 = torsion_plaquette(&l, &r, &e, Site(2), Dir(0), Dir(1));
@@ -152,7 +156,7 @@ mod tests {
 
     #[test]
     fn torsion_is_rotation_invariant() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(10);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let (l2, r2, e2) = rotate(&l, &r, &e, &mut rng);
@@ -162,7 +166,7 @@ mod tests {
     #[test]
     fn forces_match_finite_difference() {
         use crate::action::testing::{fd_e, fd_rotation};
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(18);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let gamma = 0.7;

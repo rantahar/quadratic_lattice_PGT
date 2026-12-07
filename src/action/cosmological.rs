@@ -42,14 +42,14 @@ mod tests {
 
     #[test]
     fn basis_frame_gives_lattice_volume() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let e = basis_frame(&lat);
         assert_relative_eq!(cosmological(&e, 0.5), 0.5 * 36.0);
     }
 
     #[test]
     fn cosmological_is_rotation_invariant() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(6);
         let (l, r, e) = random_fields(&lat, &mut rng);
         let (_, _, e2) = rotate(&l, &r, &e, &mut rng);
@@ -58,7 +58,7 @@ mod tests {
 
     #[test]
     fn force_e_matches_finite_difference() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(15);
         let (_, _, e) = random_fields(&lat, &mut rng);
         for i in 0..8 {

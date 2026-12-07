@@ -1,4 +1,6 @@
 /target
+/output
+
 # pixi environments
 .pixi/*
 !.pixi/config.toml

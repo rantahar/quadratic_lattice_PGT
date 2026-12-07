@@ -14,10 +14,12 @@ use crate::link_variable::{Quat, Su2};
 use crate::vielbein::EField;
 
 /// Length of the torus in direction m, |b| averaged over the starting sites
-/// with coordinate m equal to 0.
+/// with coordinate m equal to 0, off the ghost slice. With a ghost slice,
+/// the length in direction 0 runs over the T links from slice 0 to the
+/// ghost slice.
 pub fn torus_length(l: &LField, r: &RField, e: &EField, m: Dir) -> f64 {
     let lat = e.lattice();
-    let starts: Vec<Site> = lat.sites().filter(|&x| lat.coords(x)[m.0] == 0).collect();
+    let starts: Vec<Site> = lat.sites().filter(|&x| lat.coords(x)[m.0] == 0 && !lat.is_ghost(x)).collect();
     let mut sum = 0.0;
     for &x0 in &starts {
         let (mut hol_l, mut hol_r) = (Su2::identity(), Su2::identity());
@@ -43,8 +45,29 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn time_length_runs_from_slice_zero_to_the_ghost_slice() {
+        use crate::lattice::Boundary;
+        use crate::{rotation, vielbein};
+        for boundary in [Boundary::Open, Boundary::Unit] {
+            let lat = Arc::new(Lattice::new([3, 2, 5, 4], boundary));
+            let (l, r) = (rotation::identity(&lat), rotation::identity(&lat));
+            let mut e = vielbein::flat(&lat);
+            for m in Dir::ALL {
+                assert_relative_eq!(torus_length(&l, &r, &e, m), lat.size()[m.0] as f64, epsilon = 1e-12);
+                assert_relative_eq!(rotation::polyakov(&l, m), 1.0, epsilon = 1e-12);
+            }
+            // The link from the ghost slice into slice 0 does not enter...
+            e[(lat.index([3, 0, 0, 0]), Dir(0))] *= 5.0;
+            assert_relative_eq!(torus_length(&l, &r, &e, Dir(0)), 3.0, epsilon = 1e-12);
+            // ...the link from slice T - 1 into the ghost slice does.
+            e[(lat.index([2, 0, 0, 0]), Dir(0))] *= 5.0;
+            assert!(torus_length(&l, &r, &e, Dir(0)) > 3.0);
+        }
+    }
+
+    #[test]
     fn flat_unit_frame_has_lattice_extent_as_length() {
-        let lat = Arc::new(Lattice::new([3, 2, 5, 4]));
+        let lat = Arc::new(Lattice::new([3, 2, 5, 4], crate::lattice::Boundary::Periodic));
         let l = LField::new(Su2Field::filled(&lat, Su2::identity()));
         let r = RField::new(Su2Field::filled(&lat, Su2::identity()));
         let e = EField::from_fn(&lat, |_, m| {
@@ -62,7 +85,7 @@ mod tests {
         use crate::{rotation, vielbein};
         use rand::SeedableRng;
         use rand::rngs::StdRng;
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(11);
         let l: LField = rotation::random(&lat, &mut rng, 1.0);
         let r: RField = rotation::random(&lat, &mut rng, 1.0);

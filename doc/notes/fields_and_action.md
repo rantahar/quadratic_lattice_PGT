@@ -971,14 +971,15 @@ $$
 
 is invariant under rotations exactly and under translations to order $a$.
 
-So all together we have 4 action terms and 4 couplings,
+So all together we have 4 action terms and 4 couplings. $E$ is the link vector, a length, so each
+coupling has the dimension that makes its term dimensionless,
 
-| lattice term | coupling | continuum analogue |
-|-------------------|---------|-------|
-| $\epsilon^{\mu\nu\rho\sigma} \frac 12 \mathrm{Tr}(\mathrm{Im}(E_\mu E^\dagger_\nu) \mathrm{Im}\, P^{L\dagger}_{\rho\sigma})$, and $R$ | $\kappa$ | $R$ |
-| $\lvert \det E_x \rvert \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,ab} \mathrm{Im}\, P^{L\dagger}_{x,ab} + \mathrm{Im}\, P^R_{x,ab} \mathrm{Im}\, P^{R\dagger}_{x,ab})$ | $\beta$ | $R^2$ |
-| $\lvert \det E_x \rvert \frac 12 \mathrm{Tr}(T_{x,ab} T^\dagger_{x,ab})$ | $\gamma$ | Torsion penalty |
-| $\lvert \det E_x \rvert$ | $\lambda$ | Cosmological constant |
+| lattice term | coupling | dimension | continuum analogue |
+|-------------------|---------|-------|-------|
+| $\epsilon^{\mu\nu\rho\sigma} \frac 12 \mathrm{Tr}(\mathrm{Im}(E_\mu E^\dagger_\nu) \mathrm{Im}\, P^{L\dagger}_{\rho\sigma})$, and $R$ | $\kappa$ | length$^{-2}$ | $R$ |
+| $\lvert \det E_x \rvert \frac 12 \mathrm{Tr}(\mathrm{Im}\, P^L_{x,ab} \mathrm{Im}\, P^{L\dagger}_{x,ab} + \mathrm{Im}\, P^R_{x,ab} \mathrm{Im}\, P^{R\dagger}_{x,ab})$ | $\beta$ | 1 | $R^2$ |
+| $\lvert \det E_x \rvert \frac 12 \mathrm{Tr}(T_{x,ab} T^\dagger_{x,ab})$ | $\gamma$ | length$^{-2}$ | Torsion penalty |
+| $\lvert \det E_x \rvert$ | $\lambda$ | length$^{-4}$ | Cosmological constant |
 
 
 

@@ -9,7 +9,7 @@
 //! where the chirality of the SU(2) field selects the area a
 //! ([`Area`], from the E field), the plaquette field (L or R) and the sign s
 //! ([`GravitySign`], -1 for L, +1 for R). Sums over sites run in parallel
-//! (rayon).
+//! (rayon). Plaquettes that vanish at the open boundary count as zero.
 
 use rayon::prelude::*;
 
@@ -19,7 +19,7 @@ use crate::action::sites_touching;
 use crate::chiral::{ChiralField, Left, Right};
 use crate::lattice::{DIM, Dir, Site};
 use crate::link_variable::Quat;
-use crate::rotation::{plaquette, plaquette_derivative};
+use crate::rotation::{im_plaquette, plaquette_derivative};
 use crate::vielbein::{Area, EField, basis};
 
 const _: () = assert!(DIM == 4, "the gravity action is 4-dimensional");
@@ -55,7 +55,7 @@ pub fn gravity_at<C: GravitySign>(u: &ChiralField<C>, e: &EField, x: Site, kappa
     let mut sum = 0.0;
     for (mn, pq, sign) in PLANES {
         let area = C::area(e, x, mn[0], mn[1]);
-        let plaq = plaquette(u, x, pq[0], pq[1]).imag();
+        let plaq = im_plaquette(u, x, pq[0], pq[1]);
         sum += sign * area.dot(&plaq);
     }
     2.0 * C::GRAVITY_SIGN * kappa * sum
@@ -74,7 +74,7 @@ pub fn gravity<C: GravitySign>(u: &ChiralField<C>, e: &EField, kappa: f64) -> f6
 pub fn gravity_force_e<C: GravitySign>(u: &ChiralField<C>, e: &EField, x: Site, m: Dir, kappa: f64) -> Quat {
     let mut grad = [0.0; 4];
     for (mn, pq, sign) in PLANES {
-        let plaq = plaquette(u, x, pq[0], pq[1]).imag();
+        let plaq = im_plaquette(u, x, pq[0], pq[1]);
         for (a, g) in grad.iter_mut().enumerate() {
             let mut d_area = Vector3::zeros();
             if mn[0] == m {
@@ -159,7 +159,7 @@ mod tests {
                     for q in Dir::ALL {
                         let eps = levi_civita([m, n, p, q]);
                         if eps != 0.0 {
-                            let plaq = plaquette(u, x, p, q).imag();
+                            let plaq = crate::rotation::plaquette(u, x, p, q).imag();
                             sum += eps * C::area(e, x, m, n).dot(&plaq);
                         }
                     }
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn gravity_vanishes_for_identity_links() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(3);
         let e = random_e(&lat, &mut rng);
         let l = LField::new(Su2Field::filled(&lat, Su2::identity()));
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn gravity_matches_full_epsilon_sum() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(4);
         let l = LField::new(random_su2(&lat, &mut rng));
         let r = RField::new(random_su2(&lat, &mut rng));
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn gravity_is_gauge_invariant() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(5);
         let l = LField::new(random_su2(&lat, &mut rng));
         let r = RField::new(random_su2(&lat, &mut rng));
@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn forces_match_finite_difference() {
         use crate::action::testing::{fd_e, fd_rotation};
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let mut rng = StdRng::seed_from_u64(16);
         let l = LField::new(random_su2(&lat, &mut rng));
         let r = RField::new(random_su2(&lat, &mut rng));

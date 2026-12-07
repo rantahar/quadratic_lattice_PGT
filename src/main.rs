@@ -2,16 +2,27 @@
 //! measurements.
 //!
 //! The update is either an HMC trajectory of all fields or a Metropolis step
-//! that updates one randomly chosen link of each of L, R and E. Every
-//! `print_every` updates it measures the action terms, the acceptance of the
-//! last block, the volume, the torus lengths and the Polyakov loops of L and
-//! R, writes them as one row of a CSV file, and prints the action terms and
-//! the volume.
+//! that updates one randomly chosen link of each of L, R and E. A run is
+//! `thermalization` updates followed by `steps` measured updates. During
+//! thermalization the action terms and the volume are printed every
+//! `print_every` updates but not written. After it every update is measured:
+//! the action terms, the acceptance, the volume, the torus lengths and the
+//! Polyakov loops of L and R are printed and written as one row of a CSV
+//! file.
 //!
 //! The start is set by `[start] method`: "unit" (L = R = 1, E the flat unit
 //! frame), "random", "hot" (unit, then `updates` HMC trajectories that are
 //! always kept) or "cold" (random, then `updates` trajectories from zero
 //! momenta, which move downhill in the action).
+//!
+//! With HMC, the first `[hmc] adaptive_trajectories` trajectories adapt the
+//! step size to the force along the trajectory (not exact; for
+//! thermalization). After each one the initial step is tuned towards
+//! `target_acceptance`. After the last one the step is frozen at its mean
+//! step and the rest are exact fixed-step trajectories with `steps` steps.
+//!
+//! `boundary` sets the boundary condition in the time direction (direction
+//! 0): "periodic" (the default), "open" or "unit".
 //!
 //! Parameters come from a TOML file (`params.toml` by default); `-n` and `-o`
 //! override the number of updates and the output file.
@@ -28,8 +39,8 @@ use serde::Deserialize;
 
 use quadratic_lattice_pgt::action::Action;
 use quadratic_lattice_pgt::chiral::{LField, RField};
-use quadratic_lattice_pgt::hmc::{descent_trajectory, forced_trajectory, trajectory};
-use quadratic_lattice_pgt::lattice::{DIM, Dir, Lattice, Site};
+use quadratic_lattice_pgt::hmc::{adaptive_trajectory, descent_trajectory, forced_trajectory, trajectory};
+use quadratic_lattice_pgt::lattice::{Boundary, DIM, Dir, Lattice, Site};
 use quadratic_lattice_pgt::metropolis::{update_e, update_l, update_r};
 use quadratic_lattice_pgt::observables::torus_length;
 use quadratic_lattice_pgt::vielbein::EField;
@@ -56,8 +67,15 @@ struct Args {
 #[serde(deny_unknown_fields)]
 struct Params {
     size: [usize; DIM],
+    /// Boundary condition in the time direction, periodic if not given.
+    #[serde(default)]
+    boundary: Boundary,
     seed: u64,
     algorithm: Algorithm,
+    /// Updates before measuring: printed every `print_every`, not written.
+    #[serde(default)]
+    thermalization: usize,
+    /// Measured updates after thermalization, one CSV row each.
     steps: usize,
     print_every: usize,
     output: PathBuf,
@@ -105,12 +123,38 @@ struct Steps {
     e: f64,
 }
 
-/// HMC trajectory: total length and number of leapfrog steps.
+/// HMC trajectory: total length and number of leapfrog steps, and the
+/// adaptive thermalization: number of adaptive trajectories and the
+/// acceptance their initial step is tuned to, at the given rate.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Hmc {
     length: f64,
     steps: usize,
+    #[serde(default)]
+    adaptive_trajectories: usize,
+    #[serde(default = "default_target_acceptance")]
+    target_acceptance: f64,
+    #[serde(default = "default_tuning_rate")]
+    tuning_rate: f64,
+}
+
+/// Default acceptance for tuning the adaptive step.
+fn default_target_acceptance() -> f64 {
+    0.8
+}
+
+/// Default rate of the step tuning: the step is multiplied by
+/// exp(rate (accepted - target)) after each adaptive trajectory.
+fn default_tuning_rate() -> f64 {
+    0.1
+}
+
+/// Step size of the HMC run: the initial step of the adaptive trajectories,
+/// tuned after each one, and the fixed step after them.
+struct HmcStep {
+    dt: f64,
+    adaptive_left: usize,
 }
 
 /// The current fields.
@@ -181,7 +225,7 @@ fn measure(action: &Action, step: usize, f: &Fields, acceptance: &[f64]) -> Vec<
     let s_gamma = action.torsion(l, r, e);
     let s_lambda = action.cosmological(e);
     let s_measure = action.measure(e);
-    let per_site = action.total(l, r, e) / e.lattice().volume() as f64;
+    let per_site = action.total(l, r, e) / e.lattice().sites().count() as f64;
     let volume = vielbein::volume(e);
     println!(
         "{step:6}  S_beta {s_beta:12.4}  S_kappa {s_kappa:10.4}  S_gamma {s_gamma:12.4}  \
@@ -196,13 +240,19 @@ fn measure(action: &Action, step: usize, f: &Fields, acceptance: &[f64]) -> Vec<
     row
 }
 
-/// One Metropolis step: one random link of each field. Returns whether each
-/// of the L, R and E proposals was accepted, as 0 or 1.
+/// One Metropolis step: one random link of each field, never a frozen
+/// boundary link. Returns whether each of the L, R and E proposals was
+/// accepted, as 0 or 1.
 fn metropolis_step(action: &Action, f: &mut Fields, step: &Steps, rng: &mut StdRng) -> [f64; 3] {
     let lat = f.e.lattice().clone();
     let site = Uniform::new(0, lat.volume()).expect("non-empty lattice");
     let dir = Uniform::new(0, DIM).expect("non-zero dimension");
-    let pick = |rng: &mut StdRng| (Site(site.sample(rng)), Dir(dir.sample(rng)));
+    let pick = |rng: &mut StdRng| loop {
+        let (x, m) = (Site(site.sample(rng)), Dir(dir.sample(rng)));
+        if !lat.is_frozen(x, m) {
+            break (x, m);
+        }
+    };
     let (xl, ml) = pick(rng);
     let (xr, mr) = pick(rng);
     let (xe, me) = pick(rng);
@@ -212,11 +262,28 @@ fn metropolis_step(action: &Action, f: &mut Fields, step: &Steps, rng: &mut StdR
     [al, ar, ae].map(|a| a as u8 as f64)
 }
 
-/// One HMC trajectory. Returns the accept flag (0 or 1), Delta H and
-/// exp(-Delta H).
-fn hmc_step(action: &Action, f: &mut Fields, hmc: &Hmc, rng: &mut StdRng) -> [f64; 3] {
-    let dt = hmc.length / hmc.steps as f64;
-    let (accepted, dh) = trajectory(action, &mut f.l, &mut f.r, &mut f.e, hmc.steps, dt, rng);
+/// One HMC trajectory, adaptive while `st.adaptive_left > 0` and fixed-step
+/// after. Prints Delta H and the decision (and the mean step of adaptive
+/// trajectories), for tuning the step size, and returns the accept flag
+/// (0 or 1), Delta H and exp(-Delta H).
+fn hmc_step(action: &Action, step: usize, f: &mut Fields, hmc: &Hmc, st: &mut HmcStep, rng: &mut StdRng) -> [f64; 3] {
+    let decision = |accepted: bool| if accepted { "accepted" } else { "rejected" };
+    let (accepted, dh) = if st.adaptive_left > 0 {
+        let (accepted, dh, mean) = adaptive_trajectory(action, &mut f.l, &mut f.r, &mut f.e, hmc.steps, st.dt, rng);
+        println!("trajectory {step:6}  dH {dh:12.6}  {}  adaptive, mean step {mean:.3e}", decision(accepted));
+        st.adaptive_left -= 1;
+        if st.adaptive_left == 0 {
+            st.dt = mean;
+            println!("step size frozen at {mean:.6e}");
+        } else {
+            st.dt *= (hmc.tuning_rate * (accepted as u8 as f64 - hmc.target_acceptance)).exp();
+        }
+        (accepted, dh)
+    } else {
+        let (accepted, dh) = trajectory(action, &mut f.l, &mut f.r, &mut f.e, hmc.steps, st.dt, rng);
+        println!("trajectory {step:6}  dH {dh:12.6}  {}", decision(accepted));
+        (accepted, dh)
+    };
     [accepted as u8 as f64, dh, (-dh).exp()]
 }
 
@@ -228,27 +295,26 @@ fn main() -> anyhow::Result<()> {
     let output = args.o.unwrap_or(p.output);
     let action = p.action;
 
-    let lat = Arc::new(Lattice::new(p.size));
+    let lat = Arc::new(Lattice::new(p.size, p.boundary));
     let mut rng = StdRng::seed_from_u64(p.seed);
     let mut f = start(&action, &lat, &p.start, &p.hmc, &mut rng);
 
     let mut out = csv::Writer::from_path(&output)?;
     out.write_record(header(p.algorithm))?;
-    out.serialize(measure(&action, 0, &f, &[0.0; 3]))?;
-    let mut block = [0.0; 3];
-    for step in 1..=steps {
+    measure(&action, 0, &f, &[0.0; 3]);
+    let mut hmc = HmcStep { dt: p.hmc.length / p.hmc.steps as f64, adaptive_left: p.hmc.adaptive_trajectories };
+    for step in 1..=p.thermalization + steps {
         let stats = match p.algorithm {
-            Algorithm::Hmc => hmc_step(&action, &mut f, &p.hmc, &mut rng),
+            Algorithm::Hmc => hmc_step(&action, step, &mut f, &p.hmc, &mut hmc, &mut rng),
             Algorithm::Metropolis => metropolis_step(&action, &mut f, &p.metropolis_step, &mut rng),
         };
-        for (b, s) in block.iter_mut().zip(stats) {
-            *b += s;
-        }
-        if step % p.print_every == 0 {
-            let mean = block.map(|b| b / p.print_every as f64);
-            out.serialize(measure(&action, step, &f, &mean))?;
+        if step <= p.thermalization {
+            if step % p.print_every == 0 {
+                measure(&action, step, &f, &stats);
+            }
+        } else {
+            out.serialize(measure(&action, step, &f, &stats))?;
             out.flush()?;
-            block = [0.0; 3];
         }
     }
     Ok(())

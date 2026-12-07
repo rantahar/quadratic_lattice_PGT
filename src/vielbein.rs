@@ -10,20 +10,34 @@ use nalgebra::{Matrix4, SVector, Vector3};
 use rand::Rng;
 
 use crate::chiral::{Chirality, Left, Right};
-use crate::lattice::{DIM, Dir, Lattice, Site};
+use crate::lattice::{Boundary, DIM, Dir, Lattice, Site};
 use crate::link_variable::{LinkVariable, Quat, QuatField};
 
 /// The E field: one general quaternion per link.
 pub type EField = QuatField;
 
 /// Random E configuration: each link has Gaussian components of width `eps`.
+/// Frozen boundary links hold their boundary value.
 pub fn random<R: Rng + ?Sized>(lattice: &Arc<Lattice>, rng: &mut R, eps: f64) -> EField {
-    EField::from_fn(lattice, |_, _| Quat::random_algebra(rng, eps))
+    EField::from_fn(lattice, |x, m| {
+        let q = Quat::random_algebra(rng, eps);
+        if lattice.is_frozen(x, m) { boundary_value(lattice, m) } else { q }
+    })
 }
 
-/// The flat unit frame E_{x,mu} = sigma_mu on every site.
+/// The flat unit frame E_{x,mu} = sigma_mu on every site, with frozen
+/// boundary links holding their boundary value.
 pub fn flat(lattice: &Arc<Lattice>) -> EField {
-    EField::from_fn(lattice, |_, m| basis(m.0))
+    EField::from_fn(lattice, |x, m| if lattice.is_frozen(x, m) { boundary_value(lattice, m) } else { basis(m.0) })
+}
+
+/// Value of a frozen E link in direction m: sigma_m for the unit boundary,
+/// 0 for the open one.
+fn boundary_value(lattice: &Lattice, m: Dir) -> Quat {
+    match lattice.boundary() {
+        Boundary::Open => Quat::new(0.0, 0.0, 0.0, 0.0),
+        Boundary::Unit | Boundary::Periodic => basis(m.0),
+    }
 }
 
 /// Frame matrix at x: entry (mu, a) is E_{x,mu,a}, the component of E_{x,mu}
@@ -178,7 +192,7 @@ mod tests {
 
     #[test]
     fn flat_frame_is_basis_frame() {
-        let lat = Arc::new(Lattice::new([3, 2, 3, 2]));
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
         let (a, b) = (flat(&lat), basis_frame(&lat));
         for x in lat.sites() {
             for m in Dir::ALL {
