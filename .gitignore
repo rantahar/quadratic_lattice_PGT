@@ -7,3 +7,5 @@
 
 # downloaded papers (not redistributable); citations in doc/notes/references.md
 doc/references/
+
+*.pyc

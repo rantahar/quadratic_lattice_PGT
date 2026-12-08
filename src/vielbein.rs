@@ -59,6 +59,27 @@ pub fn volume(e: &EField) -> f64 {
     e.lattice().sites().map(|x| det(e, x).abs()).sum()
 }
 
+/// Shape of the frame at x: |det Q_x| = |det E_x| / prod_mu |E_{x,mu}|, the
+/// determinant of the frame with every link scaled to unit length. It is 1
+/// for orthogonal links and 0 for linearly dependent ones.
+pub fn shape(e: &EField, x: Site) -> f64 {
+    let lengths: f64 = Dir::ALL.iter().map(|&m| e[(x, m)].norm()).product();
+    det(e, x).abs() / lengths
+}
+
+/// Mean of sigma = ln|E| over the links that are not frozen.
+pub fn mean_log_length(e: &EField) -> f64 {
+    let lat = e.lattice();
+    let (mut sum, mut n) = (0.0, 0usize);
+    for x in lat.sites() {
+        for m in Dir::ALL.into_iter().filter(|&m| !lat.is_frozen(x, m)) {
+            sum += e[(x, m)].norm().ln();
+            n += 1;
+        }
+    }
+    sum / n as f64
+}
+
 /// Inverse frame F^mu_{x,a} at x as a matrix with entry (mu, a), so that
 /// sum_mu E_{x,mu,a} F^mu_{x,b} = delta_ab.
 ///

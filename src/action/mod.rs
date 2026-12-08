@@ -16,6 +16,9 @@
 //! sums those, and its change equals the change of [`Action::total`] when
 //! that one link changes.
 //!
+//! [`Action::term_forces`] gives the forces of each term separately, for
+//! diagnostics.
+//!
 //! With a ghost slice ([`crate::lattice::Boundary`]), the sums run over
 //! [`crate::lattice::Lattice::sites`] and the forces vanish on frozen links.
 
@@ -87,6 +90,19 @@ impl Action {
             + self.measure(e)
     }
 
+    /// The terms at site x separately, both chiralities summed:
+    /// [S_beta, S_kappa, S_gamma, S_lambda, S_measure]. For diagnostics.
+    pub fn terms_at(&self, l: &LField, r: &RField, e: &EField, x: Site) -> [f64; 5] {
+        [
+            curvature_squared::curvature_squared_at(l, e, x, self.beta)
+                + curvature_squared::curvature_squared_at(r, e, x, self.beta),
+            einstein_hilbert::gravity_at(l, e, x, self.kappa) + einstein_hilbert::gravity_at(r, e, x, self.kappa),
+            torsion::torsion_at(l, r, e, x, self.gamma),
+            cosmological::cosmological_at(e, x, self.lambda),
+            measure::measure_at(e, x),
+        ]
+    }
+
     /// All terms of the action at site x, both chiralities.
     pub fn total_at(&self, l: &LField, r: &RField, e: &EField, x: Site) -> f64 {
         curvature_squared::curvature_squared_at(l, e, x, self.beta)
@@ -144,6 +160,38 @@ impl Action {
         })
     }
 
+    /// Forces of each term on the link (x, m), in the order of [`TERM_NAMES`]:
+    /// for each term the force on L, on R (both as in [`Action::force_l`])
+    /// and on E (as in [`Action::force_e`]). Terms without a force on a field
+    /// give zero there. They sum to the total forces. Zero on frozen links.
+    pub fn term_forces(&self, l: &LField, r: &RField, e: &EField, x: Site, m: Dir) -> [TermForce; 5] {
+        let zero = TermForce { l: Vector3::zeros(), r: Vector3::zeros(), e: Quat::new(0.0, 0.0, 0.0, 0.0) };
+        if e.lattice().is_frozen(x, m) {
+            return [zero; 5];
+        }
+        [
+            TermForce {
+                l: curvature_squared::curvature_squared_force_rotation(l, e, x, m, self.beta),
+                r: curvature_squared::curvature_squared_force_rotation(r, e, x, m, self.beta),
+                e: curvature_squared::curvature_squared_force_e(l, e, x, m, self.beta)
+                    + curvature_squared::curvature_squared_force_e(r, e, x, m, self.beta),
+            },
+            TermForce {
+                l: einstein_hilbert::gravity_force_rotation(l, e, x, m, self.kappa),
+                r: einstein_hilbert::gravity_force_rotation(r, e, x, m, self.kappa),
+                e: einstein_hilbert::gravity_force_e(l, e, x, m, self.kappa)
+                    + einstein_hilbert::gravity_force_e(r, e, x, m, self.kappa),
+            },
+            TermForce {
+                l: torsion::torsion_force_l(l, r, e, x, m, self.gamma),
+                r: torsion::torsion_force_r(l, r, e, x, m, self.gamma),
+                e: torsion::torsion_force_e(l, r, e, x, m, self.gamma),
+            },
+            TermForce { e: cosmological::cosmological_force_e(e, x, m, self.lambda), ..zero },
+            TermForce { e: measure::measure_force_e(e, x, m), ..zero },
+        ]
+    }
+
     /// The part of the action that depends on the link (x, m): [`total_at`]
     /// summed over the sites in [`sites_touching`].
     ///
@@ -151,6 +199,20 @@ impl Action {
     pub fn local(&self, l: &LField, r: &RField, e: &EField, x: Site, m: Dir) -> f64 {
         sites_touching(e, x, m).into_iter().map(|y| self.total_at(l, r, e, y)).sum()
     }
+}
+
+/// Names of the action terms, in the order of [`Action::term_forces`].
+pub const TERM_NAMES: [&str; 5] = ["beta", "kappa", "gamma", "lambda", "measure"];
+
+/// The force of one action term on one link: on L, on R and on E.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TermForce {
+    /// Force on the L link.
+    pub l: Vector3<f64>,
+    /// Force on the R link.
+    pub r: Vector3<f64>,
+    /// Force on the E link, dS/dE as a quaternion.
+    pub e: Quat,
 }
 
 /// The sites whose terms contain the link (x, m): x and x - n for n != m,
@@ -200,6 +262,17 @@ mod tests {
         let (l, r, e) = random_fields(&lat, &mut rng);
         let sum: f64 = lat.sites().map(|x| ACTION.total_at(&l, &r, &e, x)).sum();
         assert_relative_eq!(sum, ACTION.total(&l, &r, &e), max_relative = 1e-12);
+    }
+
+    #[test]
+    fn terms_at_sum_to_total_at() {
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
+        let mut rng = StdRng::seed_from_u64(13);
+        let (l, r, e) = random_fields(&lat, &mut rng);
+        for x in lat.sites() {
+            let terms: f64 = ACTION.terms_at(&l, &r, &e, x).iter().sum();
+            assert_relative_eq!(terms, ACTION.total_at(&l, &r, &e, x), max_relative = 1e-12);
+        }
     }
 
     #[test]

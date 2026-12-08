@@ -2,32 +2,42 @@
 # and `output`.
 
 size = [4, 4, 4, 4]       # lattice extents
+boundary = "periodic"     # time direction (0): "periodic", "open" or "unit"
 seed = 1
 algorithm = "hmc"         # "hmc" or "metropolis"
-steps = 100               # updates: HMC trajectories, or Metropolis steps
+thermalization = 200      # updates before measuring (written with thermalized = 0;
+                          # the HMC step is tuned during them)
+steps = 1000              # measured updates: HMC trajectories, or Metropolis steps
                           # of one link in each of L, R and E
-print_every = 10          # updates between measurements
+print_every = 10          # updates between prints during thermalization, and
+                          # the block length of the thermalization check
+singular_cutoff = 1e-6    # sites with |det Q| below this count as almost singular
 output = "measurements.csv"
 
 [start]
-method = "unit"           # "unit", "random", "hot" (unit, then trajectories
-                          # always kept) or "cold" (random, then trajectories
+method = "hot"            # "unit", "random", "hot" (unit, thermalized with the
+                          # weight below) or "cold" (random, then trajectories
                           # from zero momenta: descent)
 eps = 0.5                 # width of the random configuration (random, cold)
-updates = 10              # trajectories without accept/reject (hot, cold)
+updates = 10              # descent trajectories before thermalization (cold)
+weight = 1e-6             # hot: accept with min(1, exp(-w dH)), w ramping from
+                          # weight to 1 over the first half of thermalization
 
 [metropolis_step]         # Metropolis step sizes per field
 l = 0.2
 r = 0.2
 e = 0.2
 
-[hmc]                     # trajectory length and number of leapfrog steps
-length = 0.01
-steps = 20
+[hmc]                     # initial trajectory length and number of leapfrog steps
+length = 0.2
+steps = 30
+target_acceptance = 0.95 # acceptance the step is tuned to in thermalization
+tuning_rate = 0.3         # step *= exp(rate (accepted - target)) after each
+                          # thermalization trajectory
 
 [action]                  # couplings
-beta = 1.0
-kappa = 1.0
-gamma = 1.0
+beta = 20.0
+kappa = 20.0
+gamma = 100.0
 lambda = 1.0
 

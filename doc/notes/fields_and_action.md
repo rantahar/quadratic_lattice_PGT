@@ -1080,3 +1080,67 @@ $$
 $$
 
 It has no free coupling, and it is logarithmic in the volume, unlike the other terms.
+
+
+## Numerical stability and a change in variables
+
+The overall volume of the lattice varies significantly and simulating directly with the
+$E$ field is not practical. We make a change in variables to polar coordinates on each
+link,
+
+$$
+  E^\mu_x = e^{\sigma^\mu_x} q^\mu_x ,
+  \qquad
+  \sigma^\mu_x = \ln |E^\mu_x| ,
+  \qquad
+  q^\mu_x = E^\mu_x / |E^\mu_x| \in SU(2) ,
+$$
+
+with $|E|^2 = \frac 12 \mathrm{Tr} \, E E^\dagger$. The length $|E|$ varies over orders of
+magnitude, so we take its logarithm. A global rescaling $E \to c E$ is then a shift
+$\sigma \to \sigma + \ln c$, and a fixed step in $\sigma$ is a fixed relative change of the
+length at any volume. The direction $q$ is a unit quaternion like $L$ and $R$.
+
+The measure is
+
+$$
+  dE^\mu_x = |E^\mu_x|^3 \, d|E^\mu_x| \, d\Omega_3
+  = e^{4 \sigma^\mu_x} \, d\sigma^\mu_x \, dq^\mu_x ,
+$$
+
+where the first form is the flat measure of $\mathbb{R}^4$ in spherical coordinates,
+$d\Omega_3$ is the uniform measure on the unit sphere $S^3$, and the second uses
+$d|E| = e^\sigma d\sigma$. The uniform measure on $S^3$ is the Haar measure $dq$ of
+$SU(2)$. So the flat measure in $E$ is not flat in $\sigma$. We write the factor as an
+action term,
+
+$$
+  \prod_{x,\mu} e^{4 \sigma^\mu_x} = e^{-S_\mathrm{jac}} ,
+  \qquad
+  S_\mathrm{jac} = -4 \sum_{x,\mu} \sigma^\mu_x = -4 \sum_{x,\mu} \ln |E^\mu_x| ,
+$$
+
+and integrate over $\sigma$ with the flat measure and over $q$ with the Haar measure.
+The distribution of $E$ is unchanged. $S_\mathrm{jac}$ comes from the coordinates, not
+from the physics, and is only needed when the simulation moves in $\sigma$ and $q$.
+
+
+And the full action
+
+$$
+  S_\mathrm{full} = S_\beta + S_\kappa + S_T + S_\lambda
+  + 8 \sum_x \ln |\det E_x|
+  - 4 \sum_{x,\mu} \sigma^\mu_x ,
+$$
+
+integrated with
+
+$$
+  \prod_{x,\mu} d\sigma^\mu_x \, dq^\mu_x \, dL_{x\mu} \, dR_{x\mu} ,
+$$
+
+flat in $\sigma$ and Haar in $q$, $L$ and $R$. The first measure term is $S_\mathrm{measure}$, from
+$F$ to $E$, and the second is $S_\mathrm{jac}$, from $E$ to $\sigma$ and $q$. The other
+terms are functions of $E = e^\sigma q$ as before.
+
+
