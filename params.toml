@@ -22,6 +22,8 @@ eps = 0.5                 # width of the random configuration (random, cold)
 updates = 10              # descent trajectories before thermalization (cold)
 weight = 1e-6             # hot: accept with min(1, exp(-w dH)), w ramping from
                           # weight to 1 over the first half of thermalization
+sigma = 0.0               # unit, hot: start with E = e^sigma times the unit frame;
+                          # -1/2 ln(gamma) makes the torsion term of order 1
 
 [metropolis_step]         # Metropolis step sizes per field
 l = 0.2

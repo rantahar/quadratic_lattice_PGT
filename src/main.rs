@@ -47,7 +47,9 @@ use serde::Deserialize;
 
 use quadratic_lattice_pgt::action::Action;
 use quadratic_lattice_pgt::chiral::{LField, RField};
-use quadratic_lattice_pgt::hmc::{descent_trajectory, force_norms, weighted_trajectory};
+use quadratic_lattice_pgt::hmc::{
+    FIELD_NAMES, descent_trajectory, field_force_norms, force_norms, stiffness, weighted_trajectory,
+};
 use quadratic_lattice_pgt::lattice::{Boundary, DIM, Dir, Lattice, Site};
 use quadratic_lattice_pgt::link_variable::Quat;
 use quadratic_lattice_pgt::metropolis::{update_e, update_l, update_r};
@@ -75,8 +77,10 @@ struct Args {
     o: Option<PathBuf>,
 
     /// Print every action term, det E, det Q and sigma per site at every
-    /// print ([`print_sites`]), and the links around the most degenerate
-    /// site at the end ([`print_worst_site`]); meant for small lattices.
+    /// print ([`print_sites`]) with the forces split by field
+    /// ([`print_field_forces`]) and the local stiffness ([`print_stiffness`]),
+    /// and the links around the most degenerate site at the end
+    /// ([`print_worst_site`]); meant for small lattices.
     #[arg(long)]
     debug: bool,
 }
@@ -133,6 +137,11 @@ struct Start {
     /// singular frame.
     #[serde(default)]
     weight: f64,
+    /// Unit and hot: every E link that is not frozen starts at e^sigma times
+    /// the unit frame (sigma = ln|E|); 0 if not given. -1/2 ln gamma makes
+    /// the torsion term of order 1 at the start.
+    #[serde(default)]
+    sigma: f64,
 }
 
 /// How the fields start.
@@ -191,13 +200,20 @@ struct Fields {
     e: EField,
 }
 
-/// Builds the start configuration. Hot starts from the unit configuration
-/// (its weight acts in thermalization); cold uses the HMC trajectory
+/// Builds the start configuration. Unit and hot start from the unit
+/// configuration with every free E link scaled by e^sigma (hot: its weight
+/// acts in thermalization); cold uses the HMC trajectory
 /// parameters and prints the change of S of each descent trajectory.
 fn start(action: &Action, lat: &Arc<Lattice>, s: &Start, hmc: &Hmc, rng: &mut StdRng) -> Fields {
     let mut f = match s.method {
         StartMethod::Unit | StartMethod::Hot => {
-            Fields { l: rotation::identity(lat), r: rotation::identity(lat), e: vielbein::flat(lat) }
+            let mut e = vielbein::flat(lat);
+            for x in lat.sites() {
+                for m in Dir::ALL.into_iter().filter(|&m| !lat.is_frozen(x, m)) {
+                    e[(x, m)] *= s.sigma.exp();
+                }
+            }
+            Fields { l: rotation::identity(lat), r: rotation::identity(lat), e }
         }
         StartMethod::Random | StartMethod::Cold => Fields {
             l: rotation::random(lat, rng, s.eps),
@@ -304,6 +320,28 @@ fn print_sites(action: &Action, f: &Fields) {
             vielbein::shape(&f.e, x),
             sigma.join(" ")
         );
+    }
+}
+
+/// Prints the force of each action term split by field
+/// ([`field_force_norms`]): RMS of |F_L|, |F_R|, F_sigma and |F_q|.
+fn print_field_forces(action: &Action, f: &Fields) {
+    for (name, [fl, fr, fs, fq]) in field_force_norms(action, &f.l, &f.r, &f.e) {
+        println!("  |F| {name:9}  L {fl:10.3e}  R {fr:10.3e}  sigma {fs:10.3e}  q {fq:10.3e}");
+    }
+}
+
+/// Prints the local stiffness of each action term per field ([`stiffness`]),
+/// with second differences of step `eps` (the current HMC step), the mean
+/// over a momentum on all links and the maximum over sites. The test momenta
+/// come from their own generator seeded with `step`, so the run is unchanged.
+fn print_stiffness(action: &Action, f: &Fields, eps: f64, step: usize) {
+    let mut rng = StdRng::seed_from_u64(step as u64);
+    for k in stiffness(action, &f.l, &f.r, &f.e, eps, &mut rng) {
+        let fmt = |v: [f64; 4]| {
+            FIELD_NAMES.iter().zip(v).map(|(n, x)| format!("{n} {x:10.3e}")).collect::<Vec<_>>().join("  ")
+        };
+        println!("  stiffness {:9}  mean {}  |  max {}", k.name, fmt(k.mean), fmt(k.max));
     }
 }
 
@@ -456,10 +494,12 @@ fn main() -> anyhow::Result<()> {
     let (i_s, i_volume) = (column("S_per_site"), column("volume"));
     out.write_record(&names)?;
     measure(&action, 0, false, &f, &[0.0; 3], true, p.singular_cutoff);
+    let mut dt = p.hmc.length / p.hmc.steps as f64;
     if args.debug {
+        print_field_forces(&action, &f);
+        print_stiffness(&action, &f, dt, 0);
         print_sites(&action, &f);
     }
-    let mut dt = p.hmc.length / p.hmc.steps as f64;
     let mut blocks = Blocks::default();
     for step in 1..=p.thermalization + steps {
         let thermalized = step > p.thermalization;
@@ -475,6 +515,8 @@ fn main() -> anyhow::Result<()> {
         let print = thermalized || step % p.print_every == 0;
         let row = measure(&action, step, thermalized, &f, &stats, print, p.singular_cutoff);
         if args.debug && print {
+            print_field_forces(&action, &f);
+            print_stiffness(&action, &f, dt, step);
             print_sites(&action, &f);
         }
         out.serialize(&row)?;
@@ -509,5 +551,112 @@ mod tests {
         assert!((ramp(1e-6, 50, n) - 1e-3).abs() < 1e-12);
         assert_eq!(ramp(1e-6, 100, n), 1.0);
         assert_eq!(ramp(1e-6, 150, n), 1.0);
+    }
+
+    const ACTION: Action = Action { beta: 1.3, kappa: 0.7, gamma: 0.9, lambda: 1.1 };
+    const SIZE: [usize; DIM] = [3, 2, 4, 2];
+
+    /// The measured row as a map from column name to value.
+    fn measured(f: &Fields, cutoff: f64) -> impl Fn(&str) -> f64 + use<> {
+        let names = header(Algorithm::Hmc);
+        let row = measure(&ACTION, 7, true, f, &[1.0, 0.5, 0.6], false, cutoff);
+        assert_eq!(names.len(), row.len());
+        move |name| row[names.iter().position(|h| h == name).expect("column in header")]
+    }
+
+    /// Flat fields: L = R = 1 and the unit frame.
+    fn flat_fields(lat: &Arc<Lattice>) -> Fields {
+        Fields { l: rotation::identity(lat), r: rotation::identity(lat), e: vielbein::flat(lat) }
+    }
+
+    #[test]
+    fn measure_gives_the_known_values_of_the_flat_configuration() {
+        let lat = Arc::new(Lattice::new(SIZE, Boundary::Periodic));
+        let col = measured(&flat_fields(&lat), 1e-6);
+        let v = lat.volume() as f64;
+        assert_eq!(col("step"), 7.0);
+        assert_eq!(col("thermalized"), 1.0);
+        for name in ["S_beta", "S_kappa", "S_gamma", "S_measure", "singular_sites"] {
+            assert!(col(name).abs() < 1e-12, "{name} = {}", col(name));
+        }
+        assert!((col("S_lambda") - ACTION.lambda * v).abs() < 1e-12);
+        assert!((col("S_per_site") - ACTION.lambda).abs() < 1e-12);
+        assert!((col("volume") - v).abs() < 1e-12);
+        assert_eq!([col("acc"), col("dH"), col("exp_minus_dH")], [1.0, 0.5, 0.6]);
+        for m in 0..DIM {
+            assert!((col(&format!("length_{m}")) - SIZE[m] as f64).abs() < 1e-12);
+            assert!((col(&format!("polyakov_L_{m}")) - 1.0).abs() < 1e-12);
+            assert!((col(&format!("polyakov_R_{m}")) - 1.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn measure_scales_with_the_frame() {
+        // E -> c E at fixed L, R: S_beta ~ c^0, S_kappa and S_gamma ~ c^2,
+        // S_lambda and the volume ~ c^4, lengths ~ c, S_measure + 32 V ln c.
+        let lat = Arc::new(Lattice::new(SIZE, Boundary::Periodic));
+        let mut rng = StdRng::seed_from_u64(31);
+        let mut f = Fields {
+            l: rotation::random(&lat, &mut rng, 0.3),
+            r: rotation::random(&lat, &mut rng, 0.3),
+            e: vielbein::random(&lat, &mut rng, 0.3),
+        };
+        let before = measured(&f, 1e-6);
+        let c: f64 = 1.7;
+        for x in lat.sites() {
+            for m in Dir::ALL {
+                f.e[(x, m)] *= c;
+            }
+        }
+        let after = measured(&f, 1e-6);
+        let check = |name: &str, power: i32| {
+            let (a, b) = (after(name), before(name) * c.powi(power));
+            assert!((a - b).abs() <= 1e-10 * b.abs().max(1.0), "{name}: {a} != {b}");
+        };
+        check("S_beta", 0);
+        check("S_kappa", 2);
+        check("S_gamma", 2);
+        check("S_lambda", 4);
+        check("volume", 4);
+        for m in 0..DIM {
+            check(&format!("length_{m}"), 1);
+            check(&format!("polyakov_L_{m}"), 0);
+        }
+        let shift = 32.0 * lat.volume() as f64 * c.ln();
+        assert!((after("S_measure") - before("S_measure") - shift).abs() < 1e-9 * shift);
+        assert_eq!(after("singular_sites"), before("singular_sites"));
+    }
+
+    #[test]
+    fn unit_and_hot_start_at_the_given_sigma() {
+        for (method, boundary) in [(StartMethod::Unit, Boundary::Periodic), (StartMethod::Hot, Boundary::Unit)] {
+            let lat = Arc::new(Lattice::new(SIZE, boundary));
+            let s = Start { method, eps: 0.5, updates: 0, weight: 1e-6, sigma: -1.5 };
+            let hmc = Hmc { length: 0.2, steps: 10, target_acceptance: 0.9, tuning_rate: 0.1 };
+            let f = start(&ACTION, &lat, &s, &hmc, &mut StdRng::seed_from_u64(1));
+            let flat = vielbein::flat(&lat);
+            for x in lat.sites() {
+                for m in Dir::ALL {
+                    let scale = if lat.is_frozen(x, m) { 1.0 } else { (-1.5f64).exp() };
+                    assert!((f.e[(x, m)] - flat[(x, m)] * scale).norm() < 1e-12);
+                    assert_eq!(f.l[(x, m)], rotation::identity::<quadratic_lattice_pgt::chiral::Left>(&lat)[(x, m)]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn singular_sites_counts_frames_below_the_cutoff() {
+        let lat = Arc::new(Lattice::new(SIZE, Boundary::Periodic));
+        let mut f = flat_fields(&lat);
+        // Site a: link 1 almost parallel to link 0, |det Q| ~ 1e-8.
+        // Site b: link 1 tilted towards link 0, |det Q| ~ 1e-2.
+        let (a, b) = (lat.index([1, 0, 2, 1]), lat.index([2, 1, 0, 0]));
+        f.e[(a, Dir(1))] = f.e[(a, Dir(0))] + f.e[(a, Dir(1))] * 1e-8;
+        f.e[(b, Dir(1))] = f.e[(b, Dir(0))] + f.e[(b, Dir(1))] * 1e-2;
+        assert!(vielbein::shape(&f.e, a) < 1e-6 && vielbein::shape(&f.e, b) > 1e-6);
+        assert_eq!(measured(&f, 1e-6)("singular_sites"), 1.0);
+        assert_eq!(measured(&f, 0.1)("singular_sites"), 2.0);
+        assert_eq!(measured(&f, 1e-12)("singular_sites"), 0.0);
     }
 }

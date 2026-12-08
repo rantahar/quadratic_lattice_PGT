@@ -296,8 +296,8 @@ $$
 
 ### Global rotations
 
-Now that $F$ carries the internal index $a$, rotating the internal indices alone
-is a symmetry; the sites do not move. With
+Rotating the internal indexes $a$ alone is a symmetry. The sites do not move.
+With
 
 $$
   \psi_{Lx} \to \Lambda_L \psi_{Lx}, \quad
@@ -306,9 +306,9 @@ $$
   \bar\psi_{Rx} \to \bar\psi_{Rx} \Lambda_L^\dagger
 $$
 
-every left-handed hop becomes $\bar\psi_L \Lambda_R^\dagger F'^{\mu\dagger} \Lambda_L \psi_L$
-and every right-handed hop $\bar\psi_R \Lambda_L^\dagger F'^\mu \Lambda_R \psi_R$. Both are
-unchanged if
+the left handed terms are $\bar\psi_L \Lambda_R^\dagger F'^{\mu\dagger} \Lambda_L \psi_L$
+and right handed terms are $\bar\psi_R \Lambda_L^\dagger F'^\mu \Lambda_R \psi_R$.
+Both are symmetric if the $F$ transforms as
 
 $$
   F^\mu_x \to \Lambda_L F^\mu_x \Lambda_R^\dagger,
@@ -316,14 +316,17 @@ $$
   F^\mu_{x,a} \to \Lambda_{ab} F^\mu_{x,b},
 $$
 
-using $\Lambda_L \sigma_b \Lambda_R^\dagger = \Lambda_{ab} \sigma_a$ (the inverse of
-the relation for $\sigma$ above). The mass terms are unchanged as before.
+Here we used $\Lambda_L \sigma_b \Lambda_R^\dagger = \Lambda_{ab} \sigma_a$. This is 
+the inverse of the relation for $\sigma$ above. The mass term is symmetric.
 
 ### Local rotations
 
-Now $\Lambda_{L,x}$ and $\Lambda_{R,x}$ depend on the site, and $F$ rotates at its own
-site, $F^\mu_x \to \Lambda_{L,x} F^\mu_x \Lambda^\dagger_{R,x}$. The mass terms are on
-site and stay invariant. In the left-handed hops
+We make the roations depend on the site, $\Lambda_{L,x}$ and $\Lambda_{R,x}$.
+
+$F$ rotates as $F^\mu_x \to \Lambda_{L,x} F^\mu_x \Lambda^\dagger_{R,x}$. The mass terms
+are local so they are still symmetric.
+
+Looking at the left handed terms:
 
 $$
   \bar\psi_{Lx} F^{\mu\dagger}_x \psi_{L,x+\mu} \to
@@ -336,10 +339,7 @@ $$
   \bar\psi_{Lx} (\Lambda^\dagger_{R,x} \Lambda_{R,x-\mu}) F^{\mu\dagger}_{x-\mu} \psi_{L,x-\mu}
 $$
 
-The forward hop is left with a left-handed rotation between $x$ and $x+\mu$, the
-backward hop with a right-handed rotation between $x$ and $x-\mu$, because
-$F^\dagger$ from $x-\mu$ swaps the order of chiralities. In the right-handed hops it is 
-the other way around:
+The right handed side is similarly
 
 $$
   \bar\psi_{Rx} F^\mu_x \psi_{R,x+\mu} \to
@@ -348,11 +348,11 @@ $$
   \bar\psi_{Rx} (\Lambda^\dagger_{L,x} \Lambda_{L,x-\mu}) F^\mu_{x-\mu} \psi_{R,x-\mu}
 $$
 
-For an infinitesimal rotation $\Lambda_x = 1 + \omega_x$, with $\omega$ an
-imaginary quaternion,
+For an infinitesimal rotation $\Lambda_x = 1 + \omega_x$, where $\omega$ is an
+imaginary quaternion.
 $\Lambda^\dagger_x \Lambda_{x+\mu} \approx 1 + \Delta_\mu \omega_x$ and
 $\Lambda^\dagger_x \Lambda_{x-\mu} \approx 1 - \Delta_\mu \omega_{x-\mu}$, so the
-action changes by
+action transforms as
 
 $$
   \delta S = \frac 12 \sum_x \left [
@@ -363,8 +363,7 @@ $$
   \right ]
 $$
 
-This stays on nearest-neighbour hops, so a field on the links can absorb it
-exactly, with no order $a$ error.
+A new gauge field can absorb this change.
 
 ### The connections L and R
 
@@ -996,8 +995,7 @@ $$
 $$
 
 with $dF^\mu_x = \prod_a dF^\mu_{x,a}$ flat and $dL$, $dR$ the Haar measure of SU(2).
-An invariant action is not enough: the measure must also be invariant, or the
-symmetry is broken by the integration itself.
+The measure of the intergral over fields must also be invariant in the tranformations.
 
 A transformation is a change of variables, $F' = F + \delta F$. The measure changes by
 the Jacobian,

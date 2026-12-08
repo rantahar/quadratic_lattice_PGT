@@ -66,7 +66,7 @@ use nalgebra::Vector3;
 use rand::Rng;
 use rand_distr::{Distribution, StandardNormal};
 
-use crate::action::{Action, TERM_NAMES};
+use crate::action::{Action, TERM_NAMES, sites_touching};
 use crate::chiral::{LField, RField};
 use crate::lattice::{Dir, LinkField, Site};
 use crate::link_variable::{LinkVariable, Quat, Su2};
@@ -213,6 +213,157 @@ pub fn force_norms(action: &Action, l: &LField, r: &RField, e: &EField) -> Vec<(
     let mut norms: Vec<_> = TERM_NAMES.iter().zip(sums).map(|(&name, s)| (name, (s / n as f64).sqrt())).collect();
     norms.push(("jacobian", JACOBIAN_POWER));
     norms
+}
+
+/// Force of each action term split by field, for diagnostics: the root mean
+/// square over the links that are not frozen of |F_L|, |F_R|, F_sigma and
+/// |F_q|, in the coordinates HMC moves in, without the Jacobian. The names
+/// are [`TERM_NAMES`]; the squares of the four parts add up to the square
+/// of the [`force_norms`] value.
+pub fn field_force_norms(action: &Action, l: &LField, r: &RField, e: &EField) -> Vec<(&'static str, [f64; 4])> {
+    let lat = e.lattice();
+    let mut sums = [[0.0; 4]; TERM_NAMES.len()];
+    let mut n = 0usize;
+    for x in lat.sites() {
+        for m in Dir::ALL.into_iter().filter(|&m| !lat.is_frozen(x, m)) {
+            n += 1;
+            for (sum, f) in sums.iter_mut().zip(action.term_forces(l, r, e, x, m)) {
+                let (f_sigma, f_q) = project_on_step(&f.e, &e[(x, m)]);
+                let parts = [f.l.norm_squared(), f.r.norm_squared(), f_sigma * f_sigma, f_q.norm_squared()];
+                for (s, p) in sum.iter_mut().zip(parts) {
+                    *s += p;
+                }
+            }
+        }
+    }
+    TERM_NAMES.iter().zip(sums).map(|(&name, s)| (name, s.map(|v| (v / n as f64).sqrt()))).collect()
+}
+
+/// Names of the field directions HMC moves in, in the order of [`Stiffness`].
+pub const FIELD_NAMES: [&str; 4] = ["L", "R", "sigma", "q"];
+
+/// Local stiffness of one action term in each field direction
+/// ([`FIELD_NAMES`]), for diagnostics.
+#[derive(Clone, Debug)]
+pub struct Stiffness {
+    /// The term, from [`TERM_NAMES`].
+    pub name: &'static str,
+    /// p^T S'' p / |p|^2 for a Gaussian momentum p of one field on every
+    /// link that is not frozen.
+    pub mean: [f64; 4],
+    /// The largest p^T S'' p / |p|^2 over sites, with p a Gaussian momentum
+    /// of one field on the four links of a single site.
+    pub max: [f64; 4],
+}
+
+/// Each action term separately: [S_beta, S_kappa, S_gamma, S_lambda, S_measure].
+fn term_values(action: &Action, l: &LField, r: &RField, e: &EField) -> [f64; 5] {
+    [
+        action.curvature_squared(l, r, e),
+        action.einstein_hilbert(l, r, e),
+        action.torsion(l, r, e),
+        action.cosmological(e),
+        action.measure(e),
+    ]
+}
+
+/// The terms at every site whose terms contain a link of site x, summed:
+/// the part of each term that changes when the links of x change.
+fn local_term_values(action: &Action, l: &LField, r: &RField, e: &EField, x: Site) -> [f64; 5] {
+    let mut sites: Vec<Site> = Dir::ALL.into_iter().flat_map(|m| sites_touching(e, x, m)).collect();
+    sites.sort_by_key(|y| y.0);
+    sites.dedup();
+    let mut sum = [0.0; 5];
+    for y in sites {
+        for (s, t) in sum.iter_mut().zip(action.terms_at(l, r, e, y)) {
+            *s += t;
+        }
+    }
+    sum
+}
+
+/// The fields moved by `eps` along momentum `p` of field `field` (an index
+/// into [`FIELD_NAMES`]) on the given links, with the same update maps as the
+/// integrator. For sigma only the first component of `p` is used.
+fn moved(
+    l: &LField, r: &RField, e: &EField, field: usize, links: &[(Site, Dir, Vector3<f64>)], eps: f64,
+) -> (LField, RField, EField) {
+    let (mut l, mut r, mut e) = (l.clone(), r.clone(), e.clone());
+    for &(x, m, p) in links {
+        match field {
+            0 => l[(x, m)] = l[(x, m)].step(&(p * eps)),
+            1 => r[(x, m)] = r[(x, m)].step(&(p * eps)),
+            2 => e[(x, m)] = scale_rotate(e[(x, m)], p.x * eps, &Vector3::zeros()),
+            _ => e[(x, m)] = scale_rotate(e[(x, m)], 0.0, &(p * eps)),
+        }
+    }
+    (l, r, e)
+}
+
+/// Gaussian momentum of field `field` on the given links (sigma uses only
+/// the first component) and its squared norm.
+fn gaussian_links<R: Rng + ?Sized>(
+    sites_dirs: impl Iterator<Item = (Site, Dir)>, field: usize, rng: &mut R,
+) -> (Vec<(Site, Dir, Vector3<f64>)>, f64) {
+    let mut g = || -> f64 { StandardNormal.sample(rng) };
+    let links: Vec<_> = sites_dirs
+        .map(|(x, m)| {
+            let p = if field == 2 { Vector3::new(g(), 0.0, 0.0) } else { Vector3::new(g(), g(), g()) };
+            (x, m, p)
+        })
+        .collect();
+    let norm = links.iter().map(|(_, _, p)| p.norm_squared()).sum();
+    (links, norm)
+}
+
+/// Second difference of each term along the links moved by `eps`, divided by
+/// eps^2 |p|^2, with `values` giving the terms to compare.
+#[allow(clippy::too_many_arguments)]
+fn second_difference(
+    l: &LField, r: &RField, e: &EField, field: usize, links: &[(Site, Dir, Vector3<f64>)], norm: f64, eps: f64,
+    values: &dyn Fn(&LField, &RField, &EField) -> [f64; 5],
+) -> [f64; 5] {
+    let s0 = values(l, r, e);
+    let (lp, rp, ep) = moved(l, r, e, field, links, eps);
+    let (lm, rm, em) = moved(l, r, e, field, links, -eps);
+    let (sp, sm) = (values(&lp, &rp, &ep), values(&lm, &rm, &em));
+    std::array::from_fn(|t| (sp[t] - 2.0 * s0[t] + sm[t]) / (eps * eps * norm))
+}
+
+/// Local stiffness of each action term in each field direction, for
+/// diagnostics: the curvature p^T S'' p / |p|^2 along a Gaussian momentum p,
+/// from the second difference of the term with steps of size `eps` along p,
+/// made with the update maps of the integrator. Leapfrog with step dt is
+/// unstable where dt^2 times the stiffness is of order 4, and its energy
+/// error per step grows with dt^2 times it. `mean` uses one momentum on all
+/// links, `max` the stiffest site with a momentum on the links of one site.
+/// The Jacobian is left out. `rng` only draws the test momenta.
+pub fn stiffness<R: Rng + ?Sized>(
+    action: &Action, l: &LField, r: &RField, e: &EField, eps: f64, rng: &mut R,
+) -> Vec<Stiffness> {
+    let lat = e.lattice();
+    let free = |x: Site| Dir::ALL.into_iter().filter(move |&m| !lat.is_frozen(x, m)).map(move |m| (x, m));
+    let mut mean = [[0.0; 4]; 5];
+    let mut max = [[f64::NEG_INFINITY; 4]; 5];
+    for field in 0..FIELD_NAMES.len() {
+        let (links, norm) = gaussian_links(lat.sites().flat_map(free), field, rng);
+        let k = second_difference(l, r, e, field, &links, norm, eps, &|l, r, e| term_values(action, l, r, e));
+        for t in 0..5 {
+            mean[t][field] = k[t];
+        }
+        for x in lat.sites() {
+            let (links, norm) = gaussian_links(free(x), field, rng);
+            if links.is_empty() {
+                continue;
+            }
+            let local = |l: &LField, r: &RField, e: &EField| local_term_values(action, l, r, e, x);
+            let k = second_difference(l, r, e, field, &links, norm, eps, &local);
+            for t in 0..5 {
+                max[t][field] = max[t][field].max(k[t]);
+            }
+        }
+    }
+    TERM_NAMES.iter().enumerate().map(|(t, &name)| Stiffness { name, mean: mean[t], max: max[t] }).collect()
 }
 
 /// Forces on L, R, sigma and q at the current fields.
@@ -385,6 +536,67 @@ mod tests {
     use std::sync::Arc;
 
     const ACTION: Action = Action { beta: 1.0, kappa: 0.5, gamma: 1.0, lambda: 0.5 };
+
+    #[test]
+    fn stiffness_of_the_volume_terms_on_the_flat_frame() {
+        // On the flat frame the cosmological term along sigma at one site is
+        // lambda exp(sum_m eps p_m), with curvature lambda (sum p)^2 / |p|^2,
+        // between 0 and 4 lambda; the measure term 8 sum eps p_m is linear
+        // (stiffness 0); neither depends on L or R.
+        let mut rng = StdRng::seed_from_u64(33);
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
+        let (l, r, e) = (rotation::identity(&lat), rotation::identity(&lat), vielbein::flat(&lat));
+        let k = stiffness(&ACTION, &l, &r, &e, 1e-4, &mut rng);
+        let names: Vec<_> = k.iter().map(|s| s.name).collect();
+        assert_eq!(names, TERM_NAMES);
+        let (lambda, measure) = (&k[3], &k[4]);
+        let sigma = 2;
+        assert!(lambda.mean[sigma] > 0.0 && lambda.max[sigma] <= 4.0 * ACTION.lambda * (1.0 + 1e-6));
+        assert!(lambda.max[sigma] > lambda.mean[sigma]);
+        assert!(measure.mean[sigma].abs() < 1e-6 && measure.max[sigma].abs() < 1e-6);
+        for s in [lambda, measure] {
+            assert_eq!([s.mean[0], s.mean[1], s.max[0], s.max[1]], [0.0; 4], "{}", s.name);
+        }
+    }
+
+    #[test]
+    fn stiffness_does_not_depend_on_the_step_for_smooth_fields() {
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
+        let mut rng = StdRng::seed_from_u64(34);
+        let l = rotation::random(&lat, &mut rng, 0.3);
+        let r = rotation::random(&lat, &mut rng, 0.3);
+        let e = vielbein::random(&lat, &mut rng, 0.3);
+        let a = stiffness(&ACTION, &l, &r, &e, 1e-3, &mut StdRng::seed_from_u64(35));
+        let b = stiffness(&ACTION, &l, &r, &e, 5e-4, &mut StdRng::seed_from_u64(35));
+        for (sa, sb) in a.iter().zip(&b) {
+            for f in 0..4 {
+                for (x, y) in [(sa.mean[f], sb.mean[f]), (sa.max[f], sb.max[f])] {
+                    assert!((x - y).abs() <= 1e-3 * x.abs().max(1.0), "{} {}: {x} vs {y}", sa.name, FIELD_NAMES[f]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn field_force_norms_add_up_to_force_norms() {
+        let mut rng = StdRng::seed_from_u64(32);
+        let lat = Arc::new(Lattice::new([3, 2, 3, 2], crate::lattice::Boundary::Periodic));
+        let l = rotation::random(&lat, &mut rng, 0.3);
+        let r = rotation::random(&lat, &mut rng, 0.3);
+        let e = vielbein::random(&lat, &mut rng, 0.3);
+        let total = force_norms(&ACTION, &l, &r, &e);
+        let split = field_force_norms(&ACTION, &l, &r, &e);
+        assert_eq!(split.len(), total.len() - 1, "all terms but the Jacobian");
+        for ((name, parts), (total_name, norm)) in split.iter().zip(&total) {
+            assert_eq!(name, total_name);
+            let sum: f64 = parts.iter().map(|p| p * p).sum();
+            assert_relative_eq!(sum.sqrt(), *norm, max_relative = 1e-12);
+        }
+        // The cosmological and measure terms act on E only.
+        for (name, parts) in &split[3..] {
+            assert_eq!(parts[..2], [0.0, 0.0], "{name}");
+        }
+    }
 
     #[test]
     fn trajectories_keep_frozen_links_and_move_the_others() {
