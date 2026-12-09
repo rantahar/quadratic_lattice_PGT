@@ -5,6 +5,12 @@ a quadratic term and a plaquette torsion term. Samples a Thermal distribution
 in 4 dimensions, i.e. a Euclidean hypercubic lattice geometry with local
 Metropolis updates.
 
+The main purpose of this work was to try out and learn rust, although I
+also wanted to try out this model of quantum general relativity. A
+significant part of the code is written using AI tools and chunks are
+written by a human who does not know the language. Take it with a huge
+grain of salt.
+
 ## Build
 
 Requires a Rust toolchain (for example from rustup) and a C compiler/linker
