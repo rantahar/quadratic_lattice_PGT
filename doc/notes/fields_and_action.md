@@ -1005,9 +1005,8 @@ $$
   = \left ( 1 + \sum_{x,\mu,a} \frac {\partial \, \delta F^\mu_{x,a}}{\partial F^\mu_{x,a}} \right ) \prod dF
 $$
 
-to first order in $\epsilon$. Only the trace enters, so we only need how $\delta F^\mu_x$
-depends on $F^\mu_x$ itself. The neighbours $F_{x \pm \nu}$ in $\Phi$ are other
-variables and drop out.
+to first order in $\epsilon$. Only the trace enters, so we only need to know how $\delta F^\mu_x$
+depends on $F^\mu_x$ itself.
 
 Under rotations $F^\mu_x \to \Lambda_{L,x} F^\mu_x \Lambda^\dagger_{R,x}$ rotates the four
 components $F^\mu_{x,a}$ by an SO(4) matrix, with determinant 1. The Haar measure is
@@ -1119,11 +1118,8 @@ $$
 $$
 
 and integrate over $\sigma$ with the flat measure and over $q$ with the Haar measure.
-The distribution of $E$ is unchanged. $S_\mathrm{jac}$ comes from the coordinates, not
-from the physics, and is only needed when the simulation moves in $\sigma$ and $q$.
 
-
-And the full action
+The full action is
 
 $$
   S_\mathrm{full} = S_\beta + S_\kappa + S_T + S_\lambda
