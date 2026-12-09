@@ -1,0 +1,59 @@
+cff-version: 1.2.0
+message: "Feel free to cite as below"
+title: "Quadratic Lattice PGT"
+type: software
+authors:
+  - family-names: Rantaharju
+    given-names: Jarno
+version: 0.1.0
+license: MIT
+references:
+  - type: article
+    title: "de Sitter gravity from lattice gauge theory"
+    authors:
+      - family-names: Catterall
+        given-names: S.
+      - family-names: Ferrante
+        given-names: D.
+      - family-names: Nicholson
+        given-names: A.
+    journal: "Eur. Phys. J. Plus"
+    volume: 127
+    start: 101
+    year: 2012
+    doi: 10.1140/epjp/i2012-12101-4
+    identifiers:
+      - type: other
+        value: "arXiv:0912.5525"
+        description: "arXiv preprint"
+    notes: "INSPIRE: Catterall:2009nz. PDF: Catterall2009_0912.5525.pdf"
+  - type: article
+    title: "Analysis of the critical behavior of de Sitter quantum gravity on a hypercubic lattice"
+    authors:
+      - family-names: Caracciolo
+        given-names: S.
+      - family-names: Pelissetto
+        given-names: A.
+    journal: "Phys. Lett. B"
+    volume: 193
+    start: 237
+    year: 1987
+    doi: 10.1016/0370-2693(87)91228-7
+    notes: "INSPIRE: Caracciolo:1987ng. Not on arXiv (predates it); no PDF."
+  - type: article
+    title: "Discrete gravity with local Lorentz invariance"
+    authors:
+      - family-names: Kur
+        given-names: E.
+      - family-names: Glasser
+        given-names: A. S.
+    journal: "Phys. Rev. D"
+    volume: 106
+    start: "064001"
+    year: 2022
+    doi: 10.1103/PhysRevD.106.064001
+    identifiers:
+      - type: other
+        value: "arXiv:2202.02486"
+        description: "arXiv preprint"
+    notes: "INSPIRE: Kur:2022cup. PDF: KurGlasser2022_2202.02486.pdf"
