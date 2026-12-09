@@ -606,7 +606,7 @@ $$
 $\Phi^\mu_x$ is the change of $F^\mu_x$ when it is moved by $\epsilon$, a covariant
 symmetric difference. $\Omega$ is the curvature along the translation. The backward
 hop on the link $(x-\mu,\mu)$ comes with $\epsilon$ at $x$, the forward hop on the same
-link with $\epsilon$ at $x-\mu$. We have written both with $x-\mu$; the difference is
+link with $\epsilon$ at $x-\mu$. We have written both with $x-\mu$. The difference is
 of the third kind above.
 
 The action changes with $F$, $L$ and $R$ by
@@ -793,7 +793,7 @@ $$
 The first term moves the plaquette by $\epsilon$. The transport in $\nabla$ only adds a
 rotation. The other two mix the indexes. Setting $P = 1$ next to $\Omega$ in
 $\delta P$ also shows that $X$ is the first-order change of $\mathrm{Im}\, P$ itself,
-$\delta\, \mathrm{Im}\, P^L_{x,\mu\nu} \approx X_{x,\mu\nu}$; we use this for the
+$\delta\, \mathrm{Im}\, P^L_{x,\mu\nu} \approx X_{x,\mu\nu}$. We use this for the
 contracted term below. In the trace, where the transports in $\nabla^L_\rho$ cancel,
 
 $$
@@ -894,7 +894,7 @@ $$
 $$
 
 exactly invariant under rotations and invariant to order $a$ under translations. The
-absolute value fixes the orientation; its sign does not change under a small
+absolute value fixes the orientation. Its sign does not change under a small
 translation.
 
 At this point it is convenient to define new field:
@@ -1137,8 +1137,8 @@ $$
   \prod_{x,\mu} d\sigma^\mu_x \, dq^\mu_x \, dL_{x\mu} \, dR_{x\mu} ,
 $$
 
-flat in $\sigma$ and Haar in $q$, $L$ and $R$. The first measure term is $S_\mathrm{measure}$, from
-$F$ to $E$, and the second is $S_\mathrm{jac}$, from $E$ to $\sigma$ and $q$. The other
-terms are functions of $E = e^\sigma q$ as before.
+flat in $\sigma$ and Haar in $q$, $L$ and $R$. The first measure term is $S_\mathrm{measure}$,
+from the transformation of $dE$. The second term is $S_\mathrm{jac}$, from the transformation
+$E$ to $\sigma$ and $q$.
 
 
